@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
-# Toggle hypridle: caffeine mode keeps the screen awake (reading PDFs, watching video).
-
-if pgrep -x hypridle >/dev/null; then
-    pkill -x hypridle
-    # hypridle's on-resume hooks never fire when it's killed, so restore state by hand.
-    brightnessctl -r >/dev/null 2>&1
-    notify-send -a caffeine -i preferences-desktop-screensaver "Caffeine ON" "Экран не будет гаснуть"
-    pkill -RTMIN+10 waybar
+set -eu
+unit=hypr-caffeine.service
+exec 9>"${XDG_RUNTIME_DIR:?}/hypr-caffeine.lock"
+flock 9
+if systemctl --user is-active --quiet "$unit"; then
+    systemctl --user stop "$unit"
+    message="Автогашение экрана снова активно"
 else
-    hypridle >/dev/null 2>&1 &
-    notify-send -a caffeine -i preferences-desktop-screensaver "Caffeine OFF" "Автогашение экрана снова активно"
-    pkill -RTMIN+10 waybar
+    systemd-run --user --quiet --collect --unit="$unit" --property=PartOf=hyprland-session.target \
+        --property=Type=exec systemd-inhibit --what=idle --mode=block --who=Caffeine \
+        --why="Экран должен оставаться включённым" sleep infinity
+    ~/.config/scripts/idle-brightness.sh restore
+    message="Экран не будет гаснуть"
 fi
+pkill -RTMIN+10 -x waybar || :
+notify-send -a caffeine -i preferences-desktop-screensaver Caffeine "$message"

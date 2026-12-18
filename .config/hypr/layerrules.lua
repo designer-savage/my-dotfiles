@@ -16,6 +16,10 @@ hl.layer_rule({ match = { namespace = "swaync-control-center" }, ignore_alpha = 
 hl.layer_rule({ match = { namespace = "quickshell" }, blur = true })
 hl.layer_rule({ match = { namespace = "quickshell" }, ignore_alpha = 0 })
 
+-- Unlock handoff (faceid/DESIGN.md §6.6): keep the bar entering from the
+-- top edge. Menus and notifications inherit the shared popin animation.
+hl.layer_rule({ match = { namespace = "waybar" }, animation = "slide top" })
+
 -- No animation for slurp's selection overlay so it cannot appear in screenshots.
 hl.layer_rule({ match = { namespace = "selection" }, animation = "none" })
 
@@ -24,5 +28,11 @@ hl.layer_rule({ match = { namespace = "selection" }, animation = "none" })
 -- keeps the rounded corners from being blurred into a rectangle.
 hl.layer_rule({ match = { namespace = "rofi" }, blur = true })
 hl.layer_rule({ match = { namespace = "rofi" }, ignore_alpha = 0.15 })
--- macOS-style appearance: scale up from 92% instead of sliding in.
-hl.layer_rule({ match = { namespace = "rofi" }, animation = "popin 92%" })
+-- Match the window and menu scale on both open and close.
+hl.layer_rule({ match = { namespace = "rofi" }, animation = "popin 90%" })
+
+-- Mission Control (quickshell components/Overview.qml) animates itself: the
+-- cards fly from the real windows and land back on them. A Hyprland layer
+-- animation on top would slide the whole surface in on open and, on close,
+-- slide its last frame (the cards sitting on the windows) off the screen.
+hl.layer_rule({ match = { namespace = "mission-control" }, no_anim = true })

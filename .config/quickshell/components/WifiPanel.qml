@@ -1,5 +1,5 @@
 import Quickshell
-import Quickshell.Io
+import Quickshell.Networking
 import Quickshell.Wayland
 import QtQuick
 import QtQuick.Layouts
@@ -7,17 +7,18 @@ import QtQuick.Controls
 
 PanelWindow {
     id: wifiPanel
-    visible: true
+    visible: root.wifiVisible
     anchors { top: true; right: true }
-    margins { top: 46; right: root.wifiVisible ? 8 : -350 }
-    implicitHeight: 420
+    margins { top: 46; right: 5 }
+    implicitHeight: 436
     implicitWidth: 320
     color: "transparent"
     focusable: true
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: root.wifiVisible ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: !root.wifiVisible ? WlrKeyboardFocus.None
+                               : releaseTimer.running ? WlrKeyboardFocus.Exclusive
+                               : WlrKeyboardFocus.OnDemand
     exclusionMode: ExclusionMode.Ignore
-    Behavior on margins.right { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
 
     Item {
         anchors.fill: parent
@@ -25,8 +26,8 @@ PanelWindow {
 
         Keys.onPressed: function(event) {
             if (event.key === Qt.Key_Escape) {
-                if (root.wifiPasswordSSID !== "") {
-                    root.wifiPasswordSSID = ""
+                if (!!root.passwordNetwork) {
+                    root.passwordNetwork = null
                     wifiPassInput.text = ""
                 } else {
                     root.wifiVisible = false
@@ -35,71 +36,28 @@ PanelWindow {
             }
         }
 
-        Rectangle {
+        PopupGlass {
             anchors.fill: parent
-            // Стекло рисует Hyprland (layerrules.lua размывает слой quickshell),
-            // здесь только полупрозрачная заливка и кромка.
-            color: root.glassBg
-            radius: 22
-            border.width: 1
-            border.color: root.hairline
-
-                // Liquid glass: блик верхней кромки. Панель не может размыть
-                // то, что за ней — это делает Hyprland (layer_rule на
-                // namespace quickshell). Здесь только то, что рисует сам
-                // клиент: полупрозрачная заливка, кромка и вот этот блик,
-                // который читается как источник света сверху.
-                Rectangle {
-                    anchors.fill: parent
-                    radius: parent.radius
-                    gradient: Gradient {
-                        GradientStop { position: 0.0;  color: Qt.rgba(1, 1, 1, 0.10) }
-                        GradientStop { position: 0.30; color: Qt.rgba(1, 1, 1, 0.02) }
-                        GradientStop { position: 1.0;  color: Qt.rgba(1, 1, 1, 0.0) }
-                    }
-                }
+            shell: root
 
             ColumnLayout {
                 anchors.fill: parent
-                anchors.margins: 18
-                spacing: 12
+                anchors.margins: 14
+                spacing: 8
 
-                RowLayout {
+                RadioPanelHeader {
                     Layout.fillWidth: true
-                    Text {
-                        text: "󰤨"
-                        color: root.labelSecondary
-                        font.pixelSize: 22
-                        font.family: root.glyphFont
-                    }
-                    Text {
-                        text: "Wi-Fi"
-                        color: root.label
-                        font.pixelSize: 16
-                        font.weight: Font.DemiBold
-                        font.family: root.uiFont
-                    }
-                    Item { Layout.fillWidth: true }
-                    Rectangle {
-                        width: 44
-                        height: 24
-                        radius: 12
-                        color: root.wifiEnabled ? root.accent : Qt.rgba(0.3, 0.3, 0.3, 0.5)
-                        Behavior on color { ColorAnimation { duration: 200 } }
-                        Rectangle {
-                            width: 20
-                            height: 20
-                            radius: 10
-                            y: 2
-                            x: root.wifiEnabled ? 22 : 2
-                            color: root.glassTint
-                            Behavior on x { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: wifiToggleProc.running = true
-                        }
+                    shell: root
+                    title: "Wi-Fi"
+                    glyph: ""
+                    powered: root.wifiEnabled && !!root.wifiDevice
+                    canToggle: !!root.wifiDevice && Networking.wifiHardwareEnabled
+                    scanning: wifiRescan.running
+                    scanLabel: "Обновить"
+                    onToggleRequested: Networking.wifiEnabled = !Networking.wifiEnabled
+                    onScanRequested: {
+                        root.wifiError = ""
+                        wifiRescan.running = true
                     }
                 }
 
@@ -110,17 +68,17 @@ PanelWindow {
                     color: root.glassRaised
                     border.width: 1
                     border.color: root.islandLine
-                    visible: root.wifiPasswordSSID !== ""
+                    visible: !!root.passwordNetwork
                     RowLayout {
                         anchors.fill: parent
                         anchors.leftMargin: 12
                         anchors.rightMargin: 12
                         spacing: 8
                         Text {
-                            text: "󰌾"
+                            text: ""
                             color: root.labelSecondary
                             font.pixelSize: 12
-                            font.family: root.glyphFont
+                            font.family: "Phosphor"
                         }
                         TextInput {
                             id: wifiPassInput
@@ -133,24 +91,17 @@ PanelWindow {
                             echoMode: TextInput.Password
                             clip: true
                             Text {
-                                text: "Password for " + root.wifiPasswordSSID
+                                textFormat: Text.PlainText
+                                text: "Пароль для " + (root.passwordNetwork ? root.passwordNetwork.name : "")
                                 color: root.labelSecondary
                                 visible: !parent.text
                                 anchors.left: parent.left
                                 anchors.verticalCenter: parent.verticalCenter
                                 font: parent.font
                             }
-                            Keys.onReturnPressed: {
-                                if (wifiPassInput.text.length > 0) {
-                                    root.wifiConnecting = true
-                                    wifiConnectProc.ssid = root.wifiPasswordSSID
-                                    wifiConnectProc.password = wifiPassInput.text
-                                    wifiConnectProc.running = true
-                                    wifiPassInput.text = ""
-                                }
-                            }
+                            Keys.onReturnPressed: root.submitPassword(text)
                             Keys.onEscapePressed: {
-                                root.wifiPasswordSSID = ""
+                                root.passwordNetwork = null
                                 wifiPassInput.text = ""
                             }
                         }
@@ -167,117 +118,89 @@ PanelWindow {
                                 font.weight: Font.DemiBold
                                 font.family: root.uiFont
                             }
-                            MouseArea {
+                            PanelAction {
                                 anchors.fill: parent
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    if (wifiPassInput.text.length > 0) {
-                                        root.wifiConnecting = true
-                                        wifiConnectProc.ssid = root.wifiPasswordSSID
-                                        wifiConnectProc.password = wifiPassInput.text
-                                        wifiConnectProc.running = true
-                                        wifiPassInput.text = ""
-                                    }
-                                }
+                                enabled: wifiPassInput.text.length > 0
+                                onActivated: root.submitPassword(wifiPassInput.text)
                             }
                         }
                     }
                 }
 
-                RowLayout {
+                Text {
                     Layout.fillWidth: true
-                    visible: root.wifiEnabled
-                    Text {
-                        text: "Available Networks"
-                        color: root.labelSecondary
-                        font.pixelSize: 12
-                        font.family: root.uiFont
-                    }
-                    Item { Layout.fillWidth: true }
-                    Rectangle {
-                        width: 24
-                        height: 24
-                        radius: 6
-                        color: wifiRefreshMa.containsMouse ? Qt.rgba(1,1,1,0.1) : "transparent"
-                        Text {
-                            anchors.centerIn: parent
-                            text: root.wifiScanning ? "󰑓" : "󰑐"
-                            color: root.labelSecondary
-                            font.pixelSize: 13
-                            font.family: root.uiFont
-                        }
-                        MouseArea {
-                            id: wifiRefreshMa
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                if (!root.wifiScanning) root.refreshWifi()
-                            }
-                        }
-                    }
+                    visible: root.wifiError.length > 0
+                    textFormat: Text.PlainText
+                    text: root.wifiError
+                    color: root.label
+                    font.family: root.uiFont
+                    wrapMode: Text.Wrap
                 }
 
-                Rectangle {
+                Text {
+                    visible: root.wifiEnabled
+                    text: "Доступные сети"
+                    color: root.accentAlt
+                    font.pixelSize: 12
+                    font.weight: Font.DemiBold
+                    font.family: root.uiFont
+                }
+
+                Item {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    color: root.glassRaised
-                    border.width: 1
-                    border.color: root.islandLine
-                    radius: 12
-                    clip: true
-                    ListView {
+                    RadioListView {
                         anchors.fill: parent
-                        anchors.margins: 6
-                        spacing: 4
-                        boundsBehavior: Flickable.StopAtBounds
+                        clip: true
+                        spacing: 2
                         model: root.wifiNetworks
-                        delegate: Rectangle {
-                            width: parent ? parent.width : 0
-                            height: modelData.ssid === root.wifiCurrentSSID ? 48 : 44
-                            radius: 10
-                            color: {
-                                if (modelData.ssid === root.wifiCurrentSSID)
-                                    return Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.30)
-                                if (wifiNetMa.containsMouse)
-                                    return Qt.rgba(1, 1, 1, 0.08)
-                                return "transparent"
+                        delegate: RadioRow {
+                            shell: root
+                            connected: modelData.connected
+                            hovered: wifiNetMa.containsMouse
+                            height: 48
+                            PanelAction {
+                                id: wifiNetMa
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onActivated: root.selectNetwork(modelData)
                             }
-                            Behavior on color { ColorAnimation { duration: 120 } }
-                            Behavior on height { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
                             RowLayout {
                                 anchors.fill: parent
-                                anchors.leftMargin: 14
+                                anchors.leftMargin: 10
                                 anchors.rightMargin: 10
                                 spacing: 10
                                 Text {
-                                    text: modelData.ssid === root.wifiCurrentSSID ? "󰤨" : (modelData.signal > 66 ? "󰤨" : modelData.signal > 33 ? "󰤥" : "󰤟")
-                                    color: root.labelSecondary
+                                    text: modelData.connected ? "" : (modelData.signalStrength > 0.66 ? "" : modelData.signalStrength > 0.33 ? "" : "")
+                                    color: modelData.connected ? root.accent : root.labelSecondary
                                     font.pixelSize: 18
-                                    font.family: root.uiFont
+                                    font.family: "Phosphor"
                                 }
                                 ColumnLayout {
                                     Layout.fillWidth: true
                                     spacing: 1
                                     Text {
-                                        text: modelData.ssid
+                                        textFormat: Text.PlainText
+                                        text: modelData.name
                                         color: root.label
-                                        font.pixelSize: 13
-                                        font.bold: modelData.ssid === root.wifiCurrentSSID
+                                        font.pixelSize: 14
+                                        font.weight: modelData.connected ? Font.DemiBold : Font.Medium
                                         font.family: root.uiFont
                                         elide: Text.ElideRight
                                         Layout.fillWidth: true
                                     }
                                     Text {
                                         text: {
-                                            if (root.wifiConnecting && root.wifiPasswordSSID === modelData.ssid)
-                                                return "Connecting..."
-                                            if (modelData.ssid === root.wifiCurrentSSID)
-                                                return "Connected"
-                                            return (modelData.security !== "" && modelData.security !== "--" ? "󰌾 " + modelData.security : "Open") + " · " + modelData.signal + "%"
+                                            if (modelData.stateChanging)
+                                                return "Подключение…"
+                                            if (modelData.connected)
+                                                return "✓  Подключено"
+                                            return (modelData.security === WifiSecurityType.Open ? "Открытая" : "󰌾 " + WifiSecurityType.toString(modelData.security)) + " · " + Math.round(modelData.signalStrength * 100) + "%"
                                         }
-                                        color: root.labelSecondary
-                                        font.pixelSize: 10
+                                        color: modelData.connected ? root.accent : root.labelSecondary
+                                        font.pixelSize: 12
                                         font.family: root.uiFont
                                     }
                                 }
@@ -285,7 +208,7 @@ PanelWindow {
                                     width: 28
                                     height: 28
                                     radius: 8
-                                    visible: modelData.ssid === root.wifiCurrentSSID
+                                    visible: modelData.connected
                                     color: wifiConnBtnMa.containsMouse ? Qt.rgba(1,1,1,0.1) : "transparent"
                                     Text {
                                         anchors.centerIn: parent
@@ -294,31 +217,12 @@ PanelWindow {
                                         font.pixelSize: 12
                                         font.family: root.glyphFont
                                     }
-                                    MouseArea {
+                                    PanelAction {
                                         id: wifiConnBtnMa
                                         anchors.fill: parent
                                         hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
-                                        onClicked: wifiDisconnectProc.running = true
-                                    }
-                                }
-                            }
-                            MouseArea {
-                                id: wifiNetMa
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                z: -1
-                                onClicked: {
-                                    if (modelData.ssid === root.wifiCurrentSSID) return
-                                    if (modelData.security !== "" && modelData.security !== "--") {
-                                        root.wifiPasswordSSID = modelData.ssid
-                                        wifiPassInput.forceActiveFocus()
-                                    } else {
-                                        root.wifiConnecting = true
-                                        wifiConnectProc.ssid = modelData.ssid
-                                        wifiConnectProc.password = ""
-                                        wifiConnectProc.running = true
+                                        onActivated: modelData.disconnect()
                                     }
                                 }
                             }
@@ -327,16 +231,16 @@ PanelWindow {
                     }
                     Text {
                         anchors.centerIn: parent
-                        visible: root.wifiNetworks.length === 0 && !root.wifiScanning
-                        text: root.wifiEnabled ? "No networks found" : "Wi-Fi is off"
+                        visible: root.wifiNetworks.length === 0 && !wifiRescan.running
+                        text: root.wifiEnabled ? "Сети не найдены" : "Wi-Fi выключен"
                         color: root.labelSecondary
                         font.pixelSize: 13
                         font.family: root.uiFont
                     }
                     Text {
                         anchors.centerIn: parent
-                        visible: root.wifiScanning
-                        text: "Scanning..."
+                        visible: wifiRescan.running && root.wifiNetworks.length === 0
+                        text: "Поиск…"
                         color: root.labelSecondary
                         font.pixelSize: 13
                         font.family: root.uiFont
@@ -348,9 +252,16 @@ PanelWindow {
 
     Connections {
         target: root
+        function onPasswordNetworkChanged() {
+            wifiPassInput.text = ""
+            if (root.passwordNetwork) wifiPassInput.forceActiveFocus()
+        }
         function onWifiVisibleChanged() {
             if (root.wifiVisible) {
                 focusTimer.start()
+            } else {
+                focusTimer.stop()
+                releaseTimer.stop()
             }
         }
     }
@@ -359,18 +270,11 @@ PanelWindow {
         id: focusTimer
         interval: 50
         repeat: false
-        onTriggered: {
-            wifiPanel.WlrLayershell.keyboardFocus = WlrKeyboardFocus.Exclusive
-            releaseTimer.start()
-        }
+        onTriggered: releaseTimer.start()
     }
 
     Timer {
         id: releaseTimer
         interval: 100
-        repeat: false
-        onTriggered: {
-            wifiPanel.WlrLayershell.keyboardFocus = WlrKeyboardFocus.OnDemand
-        }
     }
 }

@@ -1,4 +1,6 @@
 import Quickshell
+import Quickshell.Bluetooth
+import Quickshell.Networking
 import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Hyprland
@@ -23,32 +25,25 @@ ShellRoot {
     property bool wifiVisible: false
     property bool btVisible: false
     property bool powerVisible: false
+    property bool overviewOpen: false
 
-    // Wi-Fi state
-    property bool wifiEnabled: true
-    property string wifiCurrentSSID: ""
-    property int wifiSignal: 0
-    property bool wifiConnected: wifiCurrentSSID !== ""
-    property var wifiNetworks: []
-    property bool wifiScanning: false
-    property string wifiPasswordSSID: ""
-    property bool wifiConnecting: false
+    readonly property var wifiDevice: Networking.devices.values.find(d => d.type === DeviceType.Wifi) || null
+    readonly property bool wifiEnabled: Networking.wifiEnabled
+    readonly property var wifiNetworks: {
+        if (!wifiDevice || !wifiEnabled) return []
+        return wifiDevice.networks.values.filter(n => n.connected || n.signalStrength > 0)
+            .sort((a, b) => Number(b.connected) - Number(a.connected) || b.signalStrength - a.signalStrength)
+    }
+    property WifiNetwork passwordNetwork: null
+    property WifiNetwork attemptedNetwork: null
+    property string wifiError: ""
 
-    // Bluetooth state
-    property bool btEnabled: true
-    property bool btConnected: false
-    property var btPairedDevices: []
-    property var btAvailableDevices: []
-    property bool btScanning: false
-    property string btConnectingMAC: ""
-
-    // Цвета из pywal (~/.cache/wal/colors.json)
-    property color walBackground: "#1e1e2e"
-    property color walForeground: "#cdd6f4"
-    property color walColor1: "#f38ba8"
-    property color walColor2: "#a6e3a1"
-    property color walColor5: "#89b4fa"
-    property color walColor8: "#6c7086"
+    readonly property var btAdapter: Bluetooth.defaultAdapter
+    readonly property bool btEnabled: !!btAdapter && btAdapter.enabled
+    readonly property var btDevices: btEnabled ? btAdapter.devices.values : []
+    readonly property var btPairedDevices: btDevices.filter(d => d.paired)
+    readonly property var btAvailableDevices: btDevices.filter(d => !d.paired && d.name !== d.address)
+    property BluetoothDevice pairingDevice: null
 
     // ---- Glass design tokens ----------------------------------------------
     // Общие с rofi, waybar, swaync и hyprlock. Источник — ~/.cache/wal/glass.json,
@@ -78,379 +73,175 @@ ShellRoot {
     readonly property string glyphFont: "JetBrainsMono Nerd Font"
 
     function toggleWifi() {
+        barPopup.closePanel()
         wifiVisible = !wifiVisible
-        if (wifiVisible) { btVisible = false; powerVisible = false; walColorsProc.running = true; glassProc.running = true; refreshWifi() }
+        if (wifiVisible) { overviewOpen = false; btVisible = false; powerVisible = false }
     }
 
     function toggleBluetooth() {
+        barPopup.closePanel()
         btVisible = !btVisible
-        if (btVisible) { wifiVisible = false; powerVisible = false; walColorsProc.running = true; glassProc.running = true; refreshBluetooth() }
+        if (btVisible) { overviewOpen = false; wifiVisible = false; powerVisible = false }
     }
 
     function togglePower() {
+        barPopup.closePanel()
         powerVisible = !powerVisible
-        if (powerVisible) { wifiVisible = false; btVisible = false; walColorsProc.running = true; glassProc.running = true }
+        if (powerVisible) { overviewOpen = false; wifiVisible = false; btVisible = false }
     }
 
-    // lock — hyprlock; suspend — блокируем экран и уходим в suspend-to-RAM,
-    // сессия и все открытые окна остаются на месте; reboot и poweroff — как
-    // называются. Перезагрузка и выключение ничего не спрашивают, поэтому в
-    // панели они стоят последними и подсвечиваются красным.
+    function setOverview(show) {
+        if (show) barPopup.closePanel()
+        if (show) { wifiVisible = false; btVisible = false; powerVisible = false }
+        overviewOpen = show
+    }
+
     function runPowerAction(act) {
-        powerVisible = false
-        if (act === "lock")
-            powerActionProc.command = ["bash", "-c", "pidof hyprlock >/dev/null || setsid hyprlock &"]
-        else if (act === "suspend")
-            powerActionProc.command = ["bash", "-c", "pidof hyprlock >/dev/null || setsid hyprlock & sleep 0.5; systemctl suspend"]
+        if (!powerVisible || powerActionProc.running)
+            return
+
+        if (act === "lock") {
+            powerVisible = false
+            Quickshell.execDetached(["sh", "-c", "pidof hyprlock || hyprlock"])
+            return
+        }
+
+        // Перед сном logind запускает цепочку блокировки через hypridle.
+        if (act === "suspend")
+            powerActionProc.command = ["systemctl", "suspend"]
+        else if (act === "logout")
+            powerActionProc.command = ["loginctl", "terminate-session", ""]
         else if (act === "reboot")
-            powerActionProc.command = ["bash", "-c", "systemctl reboot"]
+            powerActionProc.command = ["systemctl", "reboot"]
         else if (act === "poweroff")
-            powerActionProc.command = ["bash", "-c", "systemctl poweroff"]
+            powerActionProc.command = ["systemctl", "poweroff"]
         else
             return
+
+        powerVisible = false
         powerActionProc.running = true
     }
 
-    function refreshWifi() {
-        root.wifiNetworks = []
-        root.wifiScanning = true
-        if (!wifiStatusProc.running) wifiStatusProc.running = true
-        if (!wifiCurrentProc.running) wifiCurrentProc.running = true
-    }
-
-    function refreshBluetooth() {
-        root.btPairedDevices = []
-        root.btAvailableDevices = []
-        root.btScanning = false
-        root.btConnectingMAC = ""
-        if (!btStatusProc.running) btStatusProc.running = true
-    }
-
-    function connectBt(mac) {
-        root.btConnectingMAC = mac
-        btActionProc.command = ["bash", "-c", "(echo 'trust " + mac + "'; echo 'connect " + mac + "'; sleep 2; echo 'quit') | bluetoothctl 2>/dev/null"]
-        btActionProc.running = true
-    }
-
-    function disconnectBt(mac) {
-        btActionProc.command = ["bash", "-c", "echo -e 'disconnect " + mac + "\\nquit' | bluetoothctl 2>/dev/null"]
-        btActionProc.running = true
-    }
-
-    function pairBt(mac) {
-        root.btConnectingMAC = mac
-        btActionProc.command = ["bash", "-c", "echo -e 'pair " + mac + "\\nquit' | bluetoothctl 2>/dev/null; sleep 2; echo -e 'trust " + mac + "\\nquit' | bluetoothctl 2>/dev/null; sleep 1; echo -e 'connect " + mac + "\\nquit' | bluetoothctl 2>/dev/null"]
-        btActionProc.running = true
-    }
-
-    function forgetBt(mac) {
-        btActionProc.command = ["bash", "-c", "echo -e 'remove " + mac + "\\nquit' | bluetoothctl 2>/dev/null"]
-        btActionProc.running = true
-    }
-
-    Component.onCompleted: {
-        walColorsProc.running = true
-        glassProc.running = true
-    }
-
-    // ---- pywal цвета ----
-    Process {
-        id: walColorsProc
-        command: ["bash", "-c", "cat '" + root.cachePath + "/wal/colors.json' 2>/dev/null"]
-        stdout: SplitParser {
-            splitMarker: ""
-            onRead: data => {
-                try {
-                    var json = JSON.parse(data)
-                    if (json.special) {
-                        root.walBackground = json.special.background || root.walBackground
-                        root.walForeground = json.special.foreground || root.walForeground
-                    }
-                    if (json.colors) {
-                        root.walColor1 = json.colors.color1 || root.walColor1
-                        root.walColor2 = json.colors.color2 || root.walColor2
-                        root.walColor5 = json.colors.color5 || root.walColor5
-                        root.walColor8 = json.colors.color8 || root.walColor8
-                    }
-                } catch(e) {}
-            }
+    FileView {
+        id: palette
+        path: root.cachePath + "/wal/glass.json"
+        watchChanges: true
+        onFileChanged: reload()
+        onLoaded: {
+            try {
+                const g = JSON.parse(text())
+                if (g.glass) root.glassTint = g.glass
+                if (g.glassAlpha !== undefined) root.glassAlpha = g.glassAlpha
+                if (g.accent) root.accent = g.accent
+                if (g.accentAlt) root.accentAlt = g.accentAlt
+                if (g.red) root.sysRed = g.red
+                if (g.yellow) root.sysYellow = g.yellow
+                if (g.green) root.sysGreen = g.green
+            } catch (error) { console.warn("Invalid glass palette:", error) }
         }
     }
 
-    // ---- Glass токены ----
+    Binding {
+        target: root.wifiDevice
+        property: "scannerEnabled"
+        when: root.wifiDevice !== null
+        value: root.wifiVisible && root.wifiEnabled
+    }
+
+    // NetworkManager handles the radio, saved profiles and credentials over D-Bus.
+    function needsPsk(network) {
+        return [WifiSecurityType.WpaPsk, WifiSecurityType.Wpa2Psk, WifiSecurityType.Sae].includes(network.security)
+    }
+
+    function selectNetwork(network) {
+        if (!network || network.connected || network.stateChanging) return
+        wifiError = ""
+        passwordNetwork = null
+        attemptedNetwork = network
+        if (!network.known && needsPsk(network)) passwordNetwork = network
+        else network.connect()
+    }
+
+    function submitPassword(password) {
+        if (!passwordNetwork || !password) return
+        attemptedNetwork = passwordNetwork
+        passwordNetwork = null
+        attemptedNetwork.connectWithPsk(password)
+    }
+
+    onWifiVisibleChanged: if (!wifiVisible) { passwordNetwork = null; wifiError = "" }
+    onWifiEnabledChanged: if (!wifiEnabled) { passwordNetwork = null; wifiError = "" }
+    Connections {
+        target: root.attemptedNetwork
+        function onConnectionFailed(reason) {
+            if (!root.wifiVisible || !root.attemptedNetwork) return
+            root.wifiError = "Подключение не удалось: " + ConnectionFailReason.toString(reason)
+            if (root.needsPsk(root.attemptedNetwork)) root.passwordNetwork = root.attemptedNetwork
+        }
+    }
     Process {
-        id: glassProc
-        command: ["bash", "-c", "cat '" + root.cachePath + "/wal/glass.json' 2>/dev/null"]
-        stdout: SplitParser {
-            splitMarker: ""
-            onRead: data => {
-                try {
-                    var g = JSON.parse(data)
-                    if (g.glass)      root.glassTint = g.glass
-                    if (g.glassAlpha) root.glassAlpha = g.glassAlpha
-                    if (g.accent)     root.accent = g.accent
-                    if (g.accentAlt)  root.accentAlt = g.accentAlt
-                    if (g.red)        root.sysRed = g.red
-                    if (g.yellow)     root.sysYellow = g.yellow
-                    if (g.green)      root.sysGreen = g.green
-                } catch(e) {}
-            }
+        id: wifiRescan
+        command: ["nmcli", "device", "wifi", "rescan", "ifname", root.wifiDevice ? root.wifiDevice.name : ""]
+        onExited: function(code) {
+            if (code && root.wifiVisible && root.wifiEnabled) root.wifiError = "Не удалось обновить список сетей"
         }
     }
 
-    // ---- Wi-Fi ----
-    Process {
-        id: nmcliMonitorProc
-        running: true
-        command: ["nmcli", "monitor"]
-        stdout: SplitParser {
-            onRead: data => {
-                if (data.trim().length === 0) return
-                if (!wifiStatusProc.running) wifiStatusProc.running = true
-                if (!wifiCurrentProc.running) wifiCurrentProc.running = true
+    function connectBt(device) {
+        device.trusted = true
+        if (!device.connected && device.state !== BluetoothDeviceState.Connecting) device.connect()
+    }
+
+    Connections {
+        target: root.pairingDevice
+        function onPairedChanged() {
+            if (root.pairingDevice && root.pairingDevice.paired) {
+                root.connectBt(root.pairingDevice)
+                root.pairingDevice = null
             }
         }
     }
 
     Timer {
-        interval: 30000
-        running: true
-        repeat: true
-        triggeredOnStart: true
-        onTriggered: {
-            if (!wifiStatusProc.running) wifiStatusProc.running = true
-            if (!wifiCurrentProc.running) wifiCurrentProc.running = true
+        id: btScan
+        interval: 12000
+        readonly property BluetoothAdapter visibleAdapter: root.btVisible && root.btEnabled ? root.btAdapter : null
+        property BluetoothAdapter adapter: null
+        onVisibleAdapterChanged: {
+            finish()
+            if (visibleAdapter) begin()
         }
-    }
-
-    Process {
-        id: wifiStatusProc
-        command: ["bash", "-c", "nmcli radio wifi 2>/dev/null || echo 'disabled'"]
-        stdout: SplitParser { onRead: data => root.wifiEnabled = data.trim() === "enabled" }
-    }
-
-    Process {
-        id: wifiCurrentProc
-        command: ["bash", "-c", "nmcli -t -f IN-USE,SSID,SIGNAL dev wifi 2>/dev/null | grep '^\\*' | head -1"]
-        stdout: SplitParser {
-            onRead: data => {
-                var parts = data.trim().split(":")
-                if (parts.length >= 3) {
-                    root.wifiCurrentSSID = parts[1]
-                    root.wifiSignal = parseInt(parts[2]) || 0
-                } else {
-                    root.wifiCurrentSSID = ""
-                    root.wifiSignal = 0
-                }
-            }
+        function begin() {
+            if (!visibleAdapter || running) return
+            adapter = visibleAdapter
+            adapter.discovering = true
+            start()
         }
-        onExited: { if (root.wifiVisible && !wifiScanProc.running) wifiScanProc.running = true }
-    }
-
-    Process {
-        id: wifiScanProc
-        command: ["bash", "-c", "nmcli -t -f ssid,signal,security dev wifi list --rescan yes 2>/dev/null | head -20"]
-        stdout: SplitParser {
-            onRead: data => {
-                var line = data.trim()
-                if (line.length === 0) return
-                var parts = line.split(":")
-                if (parts.length < 2) return
-                var ssid = parts[0]
-                if (ssid === "") return
-                var signal = parseInt(parts[1]) || 0
-                var security = parts.length >= 3 ? parts[2] : ""
-                var current = root.wifiNetworks.slice()
-                for (var i = 0; i < current.length; i++) {
-                    if (current[i].ssid === ssid) return
-                }
-                if (ssid === root.wifiCurrentSSID)
-                    current.unshift({ ssid: ssid, signal: signal, security: security })
-                else
-                    current.push({ ssid: ssid, signal: signal, security: security })
-                root.wifiNetworks = current
-            }
+        function finish() {
+            stop()
+            if (adapter) adapter.discovering = false
+            adapter = null
         }
-        onExited: root.wifiScanning = false
-    }
-
-    Process {
-        id: wifiToggleProc
-        command: ["bash", "-c", root.wifiEnabled ? "nmcli radio wifi off" : "nmcli radio wifi on"]
-        onExited: {
-            if (!wifiStatusProc.running) wifiStatusProc.running = true
-            if (!root.wifiEnabled) wifiScanDelayTimer.start()
-        }
-    }
-
-    Timer {
-        id: wifiScanDelayTimer
-        interval: 2000
-        repeat: false
-        onTriggered: refreshWifi()
-    }
-
-    Process {
-        id: wifiConnectProc
-        property string ssid: ""
-        property string password: ""
-        command: {
-            if (password !== "")
-                return ["bash", "-c", "nmcli dev wifi connect '" + ssid + "' password '" + password + "' 2>&1"]
-            else
-                return ["bash", "-c", "nmcli dev wifi connect '" + ssid + "' 2>&1"]
-        }
-        onExited: {
-            root.wifiConnecting = false
-            root.wifiPasswordSSID = ""
-            if (!wifiCurrentProc.running) wifiCurrentProc.running = true
-        }
-    }
-
-    Process {
-        id: wifiDisconnectProc
-        command: ["bash", "-c", "nmcli dev disconnect $(nmcli -t -f device,type dev | grep ':wifi$' | cut -d: -f1 | head -1) 2>/dev/null"]
-        onExited: {
-            root.wifiCurrentSSID = ""
-            root.wifiSignal = 0
-            if (!wifiScanProc.running) wifiScanProc.running = true
-        }
-    }
-
-    // ---- Bluetooth ----
-    Timer {
-        interval: 10000
-        running: true
-        repeat: true
-        triggeredOnStart: true
-        onTriggered: {
-            if (!btStatusProc.running) btStatusProc.running = true
-        }
-    }
-
-    Process {
-        id: btStatusProc
-        command: ["bash", "-c", "echo -e 'show\\nquit' | bluetoothctl 2>/dev/null | grep -q 'Powered: yes' && echo 'true' || echo 'false'"]
-        stdout: SplitParser {
-            onRead: data => root.btEnabled = data.trim() === "true"
-        }
-        onExited: {
-            if (root.btEnabled && !btDevicesProc.running) btDevicesProc.running = true
-        }
-    }
-
-    Process {
-        id: btToggleOnProc
-        command: ["bash", "-c", "echo -e 'power on\\nquit' | bluetoothctl 2>/dev/null"]
-        onExited: btToggleDelayTimer.start()
-    }
-
-    Timer {
-        id: btToggleDelayTimer
-        interval: 1000
-        repeat: false
-        onTriggered: refreshBluetooth()
-    }
-
-    Process {
-        id: btToggleOffProc
-        command: ["bash", "-c", "echo -e 'power off\\nquit' | bluetoothctl 2>/dev/null"]
-        onExited: {
-            root.btEnabled = false
-            root.btConnected = false
-            root.btPairedDevices = []
-            root.btAvailableDevices = []
-        }
-    }
-
-    Process {
-        id: btDevicesProc
-        property var btBuffer: []
-        command: ["bash", "-c",
-            "paired=$(bluetoothctl devices Paired 2>/dev/null); " +
-            "connected=$(bluetoothctl devices Connected 2>/dev/null); " +
-            "echo \"$paired\" | grep '^Device' | while read -r line; do " +
-            "  mac=$(echo \"$line\" | awk '{print $2}'); " +
-            "  name=$(echo \"$line\" | cut -d' ' -f3-); " +
-            "  is_conn=$(echo \"$connected\" | grep -c \"$mac\"); " +
-            "  echo \"${mac}|${name}|$([ \"$is_conn\" -gt 0 ] && echo yes || echo no)\"; " +
-            "done"
-        ]
-        stdout: SplitParser {
-            onRead: data => {
-                var line = data.trim()
-                if (line.length === 0) return
-                var parts = line.split("|")
-                if (parts.length < 3) return
-                btDevicesProc.btBuffer.push({ mac: parts[0], name: parts[1], connected: parts[2] === "yes" })
-            }
-        }
-        onExited: {
-            root.btPairedDevices = btDevicesProc.btBuffer
-            root.btConnected = false
-            for (var i = 0; i < btDevicesProc.btBuffer.length; i++) {
-                if (btDevicesProc.btBuffer[i].connected) {
-                    root.btConnected = true
-                    break
-                }
-            }
-            btDevicesProc.btBuffer = []
-        }
-    }
-
-    Process {
-        id: btScanProc
-        property var btAvailBuffer: []
-        command: ["bash", "-c",
-            "bluetoothctl scan on 2>/dev/null & sleep 5; bluetoothctl scan off 2>/dev/null; sleep 1; " +
-            "paired=$(bluetoothctl devices Paired 2>/dev/null); " +
-            "bluetoothctl devices 2>/dev/null | grep '^Device' | while read -r line; do " +
-            "  mac=$(echo \"$line\" | awk '{print $2}'); " +
-            "  name=$(echo \"$line\" | cut -d' ' -f3-); " +
-            "  [ ${#mac} -ne 17 ] && continue; " +
-            "  { [ -z \"$name\" ] || [ \"$name\" = \"$mac\" ]; } && continue; " +
-            "  echo \"$paired\" | grep -q \"$mac\" && continue; " +
-            "  echo \"${mac}|${name}\"; " +
-            "done"
-        ]
-        stdout: SplitParser {
-            onRead: data => {
-                var line = data.trim()
-                if (line.length === 0) return
-                var parts = line.split("|")
-                if (parts.length < 2) return
-                if (parts[0].length !== 17) return
-                btScanProc.btAvailBuffer.push({ mac: parts[0], name: parts[1] })
-            }
-        }
-        onExited: {
-            root.btAvailableDevices = btScanProc.btAvailBuffer
-            btScanProc.btAvailBuffer = []
-            root.btScanning = false
-        }
-    }
-
-    Process {
-        id: btActionProc
-        onExited: {
-            root.btConnectingMAC = ""
-            btActionDelayTimer.start()
-        }
-    }
-
-    Timer {
-        id: btActionDelayTimer
-        interval: 1500
-        repeat: false
-        onTriggered: refreshBluetooth()
+        onTriggered: finish()
     }
 
     // ---- Питание ----
     Process {
         id: powerActionProc
+        stderr: StdioCollector { id: powerActionError }
+        onExited: function(exitCode, exitStatus) {
+            if (exitCode === 0 && exitStatus === 0)
+                return
+
+            const error = powerActionError.text.trim()
+            console.warn("Команда питания завершилась с ошибкой:", powerActionProc.command.join(" "), exitCode, error)
+            Quickshell.execDetached(["notify-send", "Питание", error || "Не удалось выполнить действие"])
+        }
     }
 
     // ---- Панели ----
+    BarPopup { id: barPopup; shell: root }
+
     Loader {
         active: true
         asynchronous: true
@@ -466,8 +257,25 @@ ShellRoot {
         asynchronous: true
         sourceComponent: Component { PowerPanel {} }
     }
+    Loader {
+        id: overviewLoader
+        active: true
+        asynchronous: true
+        sourceComponent: Component { Overview {} }
+    }
 
     // ---- IPC (вызывается из waybar) ----
+    IpcHandler {
+        target: "barPopup"
+        function toggle(kind: string, cursor: string) {
+            if (kind !== "volume" && kind !== "brightness" && kind !== "calendar") return
+            root.wifiVisible = false
+            root.btVisible = false
+            root.powerVisible = false
+            root.overviewOpen = false
+            barPopup.togglePanel(kind, cursor)
+        }
+    }
     IpcHandler {
         target: "wifi"
         function toggle() { root.toggleWifi() }
@@ -479,5 +287,17 @@ ShellRoot {
     IpcHandler {
         target: "power"
         function toggle() { root.togglePower() }
+    }
+    IpcHandler {
+        target: "overview"
+        function toggle() { root.setOverview(!root.overviewOpen) }
+        function open() { root.setOverview(true) }
+        function close() { root.setOverview(false) }
+        // SUPER+Q, пока обзор на экране (binds.lua): закрыть окно, выбранное
+        // в обзоре. Без загруженного обзора — обычное закрытие активного окна.
+        function closeSelected() {
+            if (overviewLoader.item) overviewLoader.item.closeSelected()
+            else Hyprland.dispatch("hl.dsp.window.close()")
+        }
     }
 }

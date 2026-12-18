@@ -7,6 +7,7 @@ hyprlock
 hypridle
 hyprsunset
 xdg-desktop-portal-hyprland
+xdg-desktop-portal-gtk
 polkit-kde-agent
 libinput-gestures
 
@@ -17,10 +18,14 @@ quickshell-git
 swaync
 libnotify
 
-# Theming
+# Theming (GTK3/GTK4/Qt5/Qt6 + fonts)
 python-pywal
+python-pillow
 awww
 imagemagick
+materia-gtk-theme
+qt5ct
+qt6ct
 adwaita-fonts
 ttf-jetbrains-mono-nerd
 noto-fonts-emoji

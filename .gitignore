@@ -21,6 +21,13 @@ QWEN.md
 .config/rofi/colors.rasi
 .config/rofi/glass.rasi
 .config/swaync/glass.css
+.config/gtk-3.0/gtk.css
+.config/gtk-3.0/glass.css
+.config/gtk-4.0/glass.css
+.config/qt5ct/glass.conf
+.config/qt5ct/glass.qss
+.config/qt6ct/glass.conf
+.config/qt6ct/glass.qss
 
 # Runtime state
 .config/quickshell/state/

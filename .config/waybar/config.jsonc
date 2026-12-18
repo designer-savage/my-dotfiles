@@ -5,28 +5,29 @@
     "height": 40,
     "spacing": 0,
     "exclusive": true,
+    "fixed-center": true,
+    // Re-read style.css and everything it @imports (glass.css) when the file
+    // changes. A wallpaper change only rewrites glass.css, so this replaces
+    // `pkill -SIGUSR2 waybar`, which rebuilt the whole bar: ~0.23 s, a blink
+    // and the `slide top` layer animation replayed on every wallpaper.
+    "reload_style_on_change": true,
     // Flush to the screen edges: this is a menu bar, not a floating card.
     "margin-left": 0,
     "margin-right": 0,
 
     "modules-left": [
-        "group/workspaces"
+        "hyprland/workspaces"
     ],
     // Modules are packed into groups so each one can be drawn as a raised
     // island with its own outline; inside an island the members are divided
     // by hairlines, like a segmented control.
     "modules-center": [
-        "group/time"
+        "clock"
     ],
     "modules-right": [
         "group/status",
         "custom/power"
     ],
-
-    "group/time": {
-        "orientation": "horizontal",
-        "modules": ["clock", "custom/date"]
-    },
 
     "group/status": {
         "orientation": "horizontal",
@@ -36,7 +37,7 @@
             "pulseaudio",
             "backlight",
             "custom/hz",
-            "custom/keyboard",
+            "hyprland/language",
             "network",
             "bluetooth"
         ]
@@ -45,155 +46,52 @@
     // ─── Center ────────────────────────────────────────────────────────────
 
     "clock": {
-        "format": "{:%H:%M}",
-        "tooltip-format": "{:%A, %d %B %Y}",
-        "interval": 30
-    },
-
-    "custom/date": {
-        "exec": "LC_TIME=en_US.UTF-8 date +'%A, %B %-d, %Y'",
-        "interval": 60,
-        "tooltip": false
+        "locale": "ru_RU.UTF-8",
+        "format": "<span weight='semibold'>{0:%H:%M}</span> <span alpha='72%' text_transform='lowercase'>{0:L%a, %d %B}</span>",
+        "on-click": "qs ipc --newest call barPopup toggle calendar \"$(hyprctl cursorpos)\"",
+        "tooltip": false,
+        "interval": 60
     },
 
     // ─── Left ──────────────────────────────────────────────────────────────
 
-    // Свои кнопки вместо hyprland/workspaces: нативный модуль шлёт Hyprland
-    // старый "dispatch workspace N", который Lua-конфиг не понимает,
-    // поэтому клик по цифре не переключал (Waybar issue #5008).
-    "group/workspaces": {
-        "orientation": "horizontal",
-        "modules": ["custom/ws1", "custom/ws2", "custom/ws3", "custom/ws4", "custom/ws5", "custom/ws6", "custom/ws7", "custom/ws8", "custom/ws9", "custom/ws10"]
-    },
-
-    "custom/ws1": {
-        "exec": "~/.config/waybar/scripts/ws.sh 1",
-        "return-type": "json",
-        "interval": "once",
-        "signal": 9,
-        "tooltip": false,
-        "on-click": "hyprctl dispatch 'hl.dsp.focus({ workspace = 1 })'",
-        "on-scroll-up": "hyprctl dispatch 'hl.dsp.focus({ workspace = \"e-1\" })'",
-        "on-scroll-down": "hyprctl dispatch 'hl.dsp.focus({ workspace = \"e+1\" })'"
-    },
-    "custom/ws2": {
-        "exec": "~/.config/waybar/scripts/ws.sh 2",
-        "return-type": "json",
-        "interval": "once",
-        "signal": 9,
-        "tooltip": false,
-        "on-click": "hyprctl dispatch 'hl.dsp.focus({ workspace = 2 })'",
-        "on-scroll-up": "hyprctl dispatch 'hl.dsp.focus({ workspace = \"e-1\" })'",
-        "on-scroll-down": "hyprctl dispatch 'hl.dsp.focus({ workspace = \"e+1\" })'"
-    },
-    "custom/ws3": {
-        "exec": "~/.config/waybar/scripts/ws.sh 3",
-        "return-type": "json",
-        "interval": "once",
-        "signal": 9,
-        "tooltip": false,
-        "on-click": "hyprctl dispatch 'hl.dsp.focus({ workspace = 3 })'",
-        "on-scroll-up": "hyprctl dispatch 'hl.dsp.focus({ workspace = \"e-1\" })'",
-        "on-scroll-down": "hyprctl dispatch 'hl.dsp.focus({ workspace = \"e+1\" })'"
-    },
-    "custom/ws4": {
-        "exec": "~/.config/waybar/scripts/ws.sh 4",
-        "return-type": "json",
-        "interval": "once",
-        "signal": 9,
-        "tooltip": false,
-        "on-click": "hyprctl dispatch 'hl.dsp.focus({ workspace = 4 })'",
-        "on-scroll-up": "hyprctl dispatch 'hl.dsp.focus({ workspace = \"e-1\" })'",
-        "on-scroll-down": "hyprctl dispatch 'hl.dsp.focus({ workspace = \"e+1\" })'"
-    },
-    "custom/ws5": {
-        "exec": "~/.config/waybar/scripts/ws.sh 5",
-        "return-type": "json",
-        "interval": "once",
-        "signal": 9,
-        "tooltip": false,
-        "on-click": "hyprctl dispatch 'hl.dsp.focus({ workspace = 5 })'",
-        "on-scroll-up": "hyprctl dispatch 'hl.dsp.focus({ workspace = \"e-1\" })'",
-        "on-scroll-down": "hyprctl dispatch 'hl.dsp.focus({ workspace = \"e+1\" })'"
-    },
-    "custom/ws6": {
-        "exec": "~/.config/waybar/scripts/ws.sh 6",
-        "return-type": "json",
-        "interval": "once",
-        "signal": 9,
-        "tooltip": false,
-        "on-click": "hyprctl dispatch 'hl.dsp.focus({ workspace = 6 })'",
-        "on-scroll-up": "hyprctl dispatch 'hl.dsp.focus({ workspace = \"e-1\" })'",
-        "on-scroll-down": "hyprctl dispatch 'hl.dsp.focus({ workspace = \"e+1\" })'"
-    },
-    "custom/ws7": {
-        "exec": "~/.config/waybar/scripts/ws.sh 7",
-        "return-type": "json",
-        "interval": "once",
-        "signal": 9,
-        "tooltip": false,
-        "on-click": "hyprctl dispatch 'hl.dsp.focus({ workspace = 7 })'",
-        "on-scroll-up": "hyprctl dispatch 'hl.dsp.focus({ workspace = \"e-1\" })'",
-        "on-scroll-down": "hyprctl dispatch 'hl.dsp.focus({ workspace = \"e+1\" })'"
-    },
-    "custom/ws8": {
-        "exec": "~/.config/waybar/scripts/ws.sh 8",
-        "return-type": "json",
-        "interval": "once",
-        "signal": 9,
-        "tooltip": false,
-        "on-click": "hyprctl dispatch 'hl.dsp.focus({ workspace = 8 })'",
-        "on-scroll-up": "hyprctl dispatch 'hl.dsp.focus({ workspace = \"e-1\" })'",
-        "on-scroll-down": "hyprctl dispatch 'hl.dsp.focus({ workspace = \"e+1\" })'"
-    },
-    "custom/ws9": {
-        "exec": "~/.config/waybar/scripts/ws.sh 9",
-        "return-type": "json",
-        "interval": "once",
-        "signal": 9,
-        "tooltip": false,
-        "on-click": "hyprctl dispatch 'hl.dsp.focus({ workspace = 9 })'",
-        "on-scroll-up": "hyprctl dispatch 'hl.dsp.focus({ workspace = \"e-1\" })'",
-        "on-scroll-down": "hyprctl dispatch 'hl.dsp.focus({ workspace = \"e+1\" })'"
-    },
-    "custom/ws10": {
-        "exec": "~/.config/waybar/scripts/ws.sh 10",
-        "return-type": "json",
-        "interval": "once",
-        "signal": 9,
-        "tooltip": false,
-        "on-click": "hyprctl dispatch 'hl.dsp.focus({ workspace = 10 })'",
+    "hyprland/workspaces": {
+        "format": "{name}",
+        "show-special": false,
         "on-scroll-up": "hyprctl dispatch 'hl.dsp.focus({ workspace = \"e-1\" })'",
         "on-scroll-down": "hyprctl dispatch 'hl.dsp.focus({ workspace = \"e+1\" })'"
     },
 
     // ─── Right ─────────────────────────────────────────────────────────────
 
+    // Phosphor sits above Adwaita Sans on a shared baseline. Lower paired icons
+    // by 3 px (2 px for the sun); GTK centers standalone icons independently.
     "battery": {
         "interval": 60,
         "states": { "warning": 25, "critical": 10 },
-        "format": "{icon}  {capacity}%",
-        "format-charging": "󰂄  {capacity}%",
-        "format-plugged": "󰁹  {capacity}%",
-        "format-full": "󰁹  Full",
-        "format-icons": ["󰂃", "󰁺", "󰁻", "󰁼", "󰁽", "󰁾", "󰁿", "󰂀", "󰂁", "󰂂"],
+        "format": "<span font_family='Phosphor' size='13pt' rise='-3072'>{icon}</span>  {capacity}%",
+        "format-charging": "<span font_family='Phosphor' size='13pt' rise='-3072'></span>  {capacity}%",
+        "format-plugged": "<span font_family='Phosphor' size='13pt' rise='-3072'></span>  {capacity}%",
+        "format-full": "<span font_family='Phosphor' size='13pt' rise='-3072'></span>  Full",
+        "format-icons": ["", "", "", "", ""],
         "tooltip-format": "{timeTo}"
     },
 
     "pulseaudio": {
-        "format": "{icon}   {volume}%",
-        "format-muted": "󰝟   Muted",
-        "format-icons": { "default": ["󰕿", "󰖀", "󰕾"] },
+        "format": "<span font_family='Phosphor' size='13pt' rise='-3072'>{icon}</span>   {volume}%",
+        "format-muted": "<span font_family='Phosphor' size='13pt' rise='-3072'></span>   Muted",
+        "format-icons": { "default": ["", ""] },
         "scroll-step": 5,
-        "on-click": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle",
+        "on-click": "qs ipc --newest call barPopup toggle volume \"$(hyprctl cursorpos)\"",
         "on-scroll-up": "wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+",
         "on-scroll-down": "wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%-",
         "tooltip": false
     },
 
     "backlight": {
-        "format": "{icon}   {percent}%",
-        "format-icons": ["󰃞", "󰃟", "󰃠"],
+        "format": "<span font_family='Phosphor' size='13pt' rise='-2048'>{icon}</span>   {percent}%",
+        "format-icons": ["", "", ""],
+        "on-click": "qs ipc --newest call barPopup toggle brightness \"$(hyprctl cursorpos)\"",
         "on-scroll-up": "brightnessctl set 5%+",
         "on-scroll-down": "brightnessctl set 5%-",
         "tooltip": false
@@ -204,7 +102,9 @@
         "return-type": "json",
         "interval": "once",
         "signal": 11,
-        "on-click": "~/.local/bin/hypr-monitor-hz.sh --toggle"
+        "exec-on-event": false,
+        "on-click": "~/.local/bin/hypr-monitor-hz.sh --toggle",
+        "on-click-right": "~/.local/bin/hypr-monitor-hz.sh --reset"
     },
 
     "custom/caffeine": {
@@ -215,32 +115,37 @@
         "on-click": "~/.config/scripts/caffeine.sh"
     },
 
-    "custom/keyboard": {
-        "exec": "~/.config/waybar/scripts/keyboard.sh",
-        "interval": 5,
-        "signal": 8,
-        "on-click": "hyprctl switchxkblayout at-translated-set-2-keyboard next; pkill -RTMIN+8 waybar",
-        "tooltip": false
+    "hyprland/language": {
+        "keyboard-name": "at-translated-set-2-keyboard",
+        "format-en": "EN",
+        "format-ru": "RU",
+        "on-click": "hyprctl switchxkblayout at-translated-set-2-keyboard next",
+        "tooltip-format": "{long}"
     },
 
     "network": {
-        "interface": "wlan0",
-        "format-wifi": "{icon}   {signalStrength}%",
-        "format-ethernet": "󰈀",
-        "format-disconnected": "󰤭",
-        "format-icons": ["󰤟", "󰤢", "󰤥", "󰤨"],
+        "align": 0.5,
+        "format-wifi": "<span font_family='Phosphor' size='13pt' rise='-3072'>{icon}</span>  {signalStrength}%",
+        "format-ethernet": "<span font_family='Phosphor' size='13pt'></span>",
+        "format-linked": "<span font_family='Phosphor' size='13pt'></span>",
+        "format-disconnected": "<span font_family='Phosphor' size='13pt'></span>",
+        "format-disabled": "<span font_family='Phosphor' size='13pt'></span>",
+        "format-icons": ["", "", "", ""],
         "tooltip-format-wifi": "{essid} ({signalStrength}%)\n{ifname}",
         "tooltip-format-ethernet": "{ifname}: {ipaddr}",
-        "tooltip-format-disconnected": "Disconnected",
+        "tooltip-format-linked": "Соединение без IP-адреса",
+        "tooltip-format-disconnected": "Нет подключения к сети",
+        "tooltip-format-disabled": "Wi-Fi выключен",
         "on-click": "qs ipc --newest call wifi toggle"
     },
 
     "bluetooth": {
-        "format": "󰂯",
-        "format-disabled": "󰂲",
-        "format-off": "󰂲",
-        "format-connected": "󰂱  {device_alias}",
-        "format-connected-battery": "󰂱  {device_alias}  {device_battery_percentage}%",
+        "max-length": 25,
+        "format": "<span font_family='Phosphor' size='13pt'></span>",
+        "format-disabled": "<span font_family='Phosphor' size='13pt'></span>",
+        "format-off": "<span font_family='Phosphor' size='13pt'></span>",
+        "format-connected": "<span font_family='Phosphor' size='13pt' rise='-3072'></span>  {device_alias}",
+        "format-connected-battery": "<span font_family='Phosphor' size='13pt' rise='-3072'></span>  {device_alias}  {device_battery_percentage}%",
         "tooltip-format": "{controller_alias}\n{num_connections} connected",
         "tooltip-format-connected": "{device_enumerate}",
         "tooltip-format-enumerate-connected": "  {device_alias}",
@@ -248,7 +153,7 @@
     },
 
     "custom/power": {
-        "format": "󰐥",
+        "format": "<span font_family='Phosphor' size='13pt'></span>",
         "tooltip": true,
         "tooltip-format": "Питание: блокировка / сон / выключение",
         "on-click": "qs ipc --newest call power toggle"

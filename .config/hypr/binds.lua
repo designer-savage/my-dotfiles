@@ -1,12 +1,28 @@
 local mod = "SUPER"
 
-hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("hyprctl switchxkblayout at-translated-set-2-keyboard next; pkill -RTMIN+8 waybar"))
+hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("hyprctl switchxkblayout at-translated-set-2-keyboard next"))
 
 hl.bind(mod .. " + Return", hl.dsp.exec_cmd("kitty"))
 hl.bind(mod .. " + SHIFT + Return", hl.dsp.exec_cmd("kitty", { float = true, size = { 1050, 700 } }))
 hl.bind(mod .. " + R", hl.dsp.exec_cmd("~/.config/rofi/scripts/launcher.sh"))
 hl.bind(mod .. " + E", hl.dsp.exec_cmd("thunar"))
-hl.bind(mod .. " + Q", hl.dsp.window.close())
+-- В открытом Mission Control (quickshell, слой "mission-control") закрывается
+-- окно, выбранное в обзоре: активным там всё ещё числится окно, которое было
+-- в фокусе до открытия. Закрытый обзор остаётся в фоновом слое.
+local function overview_on_screen()
+    for _, layer in ipairs(hl.get_layers()) do
+        if layer.namespace == "mission-control" and layer.layer == 3 then return true end
+    end
+    return false
+end
+
+hl.bind(mod .. " + Q", function()
+    if overview_on_screen() then
+        hl.dispatch(hl.dsp.exec_cmd("qs ipc call overview closeSelected"))
+    else
+        hl.dispatch(hl.dsp.window.close())
+    end
+end)
 hl.bind(mod .. " + C", hl.dsp.window.float({ action = "toggle" }))
 
 -- Режим "поверх всех столов": pin держит парящее окно на каждом воркспейсе.
@@ -43,10 +59,12 @@ hl.bind(mod .. " + SHIFT + C", function()
 end)
 hl.bind(mod .. " + W", hl.dsp.exec_cmd("~/.config/rofi/scripts/wallpaper-picker.sh"))
 hl.bind(mod .. " + SHIFT + W", hl.dsp.exec_cmd("~/.local/bin/random-wallpaper.sh"))
-hl.bind(mod .. " + L", hl.dsp.exec_cmd("hyprlock"))
+hl.bind(mod .. " + L", hl.dsp.exec_cmd("pidof hyprlock || hyprlock"))
+hl.bind("switch:on:Lid Switch", hl.dsp.exec_cmd("loginctl lock-session"), { locked = true })
 hl.bind(mod .. " + F", hl.dsp.window.fullscreen())
-hl.bind(mod .. " + G", hl.dsp.exec_cmd("claude-desktop"))
 hl.bind(mod .. " + B", hl.dsp.exec_cmd("google-chrome-stable"))
+hl.bind(mod .. " + O", hl.dsp.exec_cmd("obsidian"))
+hl.bind(mod .. " + T", hl.dsp.exec_cmd("gtk-launch org.telegram.desktop.desktop"))
 
 hl.bind(mod .. " + Left", hl.dsp.focus({ direction = "l" }))
 hl.bind(mod .. " + Down", hl.dsp.focus({ direction = "d" }))
@@ -63,8 +81,13 @@ hl.bind(mod .. " + CTRL + Right", hl.dsp.window.resize({ x = 20, y = 0, relative
 hl.bind(mod .. " + CTRL + Up", hl.dsp.window.resize({ x = 0, y = -20, relative = true }), { repeating = true })
 hl.bind(mod .. " + CTRL + Down", hl.dsp.window.resize({ x = 0, y = 20, relative = true }), { repeating = true })
 
-hl.bind(mod .. " + Tab", hl.dsp.window.cycle_next())
-hl.bind(mod .. " + SHIFT + Tab", hl.dsp.window.cycle_next({ next = false }))
+-- Mission Control (quickshell components/Overview.qml): every workspace with
+-- its windows. Pressing it again, Esc or a click on empty space closes it.
+-- Not locked = true, so it can never open under hyprlock.
+hl.bind(mod .. " + Tab", hl.dsp.exec_cmd("qs ipc call overview toggle"))
+-- Window cycling used to live on SUPER+Tab.
+hl.bind("ALT + Tab", hl.dsp.window.cycle_next())
+hl.bind("ALT + SHIFT + Tab", hl.dsp.window.cycle_next({ next = false }))
 
 for workspace = 1, 9 do
     hl.bind(mod .. " + " .. workspace, hl.dsp.focus({ workspace = workspace }))

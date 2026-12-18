@@ -5,13 +5,7 @@ hl.config({
         follow_mouse = 1,
         touchpad = {
             natural_scroll = true,
-            -- This is the baseline for toolkits that take the compositor's
-            -- axis delta as raw pixels: Qt, kitty, native Rust/Wayland
-            -- clients. Toolkits that amplify the delta themselves (Chromium,
-            -- GTK, Gecko) are scaled back down per-class in windowrules.lua.
-            -- All of it is calibrated so every app scrolls at the same
-            -- physical rate as Chrome — see the table there.
-            scroll_factor = 1.2,
+            scroll_factor = 0.1,
         },
     },
 

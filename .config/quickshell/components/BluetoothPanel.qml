@@ -1,5 +1,5 @@
 import Quickshell
-import Quickshell.Io
+import Quickshell.Bluetooth
 import Quickshell.Wayland
 import QtQuick
 import QtQuick.Layouts
@@ -7,17 +7,18 @@ import QtQuick.Controls
 
 PanelWindow {
     id: btPanel
-    visible: true
+    visible: root.btVisible
     anchors { top: true; right: true }
-    margins { top: 46; right: root.btVisible ? 8 : -350 }
+    margins { top: 46; right: 5 }
     implicitHeight: 460
     implicitWidth: 320
     color: "transparent"
     focusable: true
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: root.btVisible ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: !root.btVisible ? WlrKeyboardFocus.None
+                               : releaseTimer.running ? WlrKeyboardFocus.Exclusive
+                               : WlrKeyboardFocus.OnDemand
     exclusionMode: ExclusionMode.Ignore
-    Behavior on margins.right { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
 
     Item {
         anchors.fill: parent
@@ -30,145 +31,94 @@ PanelWindow {
             }
         }
 
-        Rectangle {
+        PopupGlass {
             anchors.fill: parent
-            // Стекло рисует Hyprland (layerrules.lua размывает слой quickshell),
-            // здесь только полупрозрачная заливка и кромка.
-            color: root.glassBg
-            radius: 22
-            border.width: 1
-            border.color: root.hairline
-
-                // Liquid glass: блик верхней кромки. Панель не может размыть
-                // то, что за ней — это делает Hyprland (layer_rule на
-                // namespace quickshell). Здесь только то, что рисует сам
-                // клиент: полупрозрачная заливка, кромка и вот этот блик,
-                // который читается как источник света сверху.
-                Rectangle {
-                    anchors.fill: parent
-                    radius: parent.radius
-                    gradient: Gradient {
-                        GradientStop { position: 0.0;  color: Qt.rgba(1, 1, 1, 0.10) }
-                        GradientStop { position: 0.30; color: Qt.rgba(1, 1, 1, 0.02) }
-                        GradientStop { position: 1.0;  color: Qt.rgba(1, 1, 1, 0.0) }
-                    }
-                }
+            shell: root
 
             ColumnLayout {
                 anchors.fill: parent
-                anchors.margins: 18
-                spacing: 12
+                anchors.margins: 14
+                spacing: 8
 
-                RowLayout {
+                RadioPanelHeader {
                     Layout.fillWidth: true
-                    Text {
-                        text: "󰂯"
-                        color: root.labelSecondary
-                        font.pixelSize: 22
-                        font.family: root.glyphFont
-                    }
-                    Text {
-                        text: "Bluetooth"
-                        color: root.label
-                        font.pixelSize: 16
-                        font.weight: Font.DemiBold
-                        font.family: root.uiFont
-                    }
-                    Item { Layout.fillWidth: true }
-                    Rectangle {
-                        width: 44
-                        height: 24
-                        radius: 12
-                        color: root.btEnabled ? root.accent : Qt.rgba(0.3, 0.3, 0.3, 0.5)
-                        Behavior on color { ColorAnimation { duration: 200 } }
-                        Rectangle {
-                            width: 20
-                            height: 20
-                            radius: 10
-                            y: 2
-                            x: root.btEnabled ? 22 : 2
-                            color: root.glassTint
-                            Behavior on x { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                if (root.btEnabled)
-                                    btToggleOffProc.running = true
-                                else
-                                    btToggleOnProc.running = true
-                            }
-                        }
-                    }
+                    shell: root
+                    title: "Bluetooth"
+                    glyph: ""
+                    powered: root.btEnabled
+                    canToggle: !!root.btAdapter && root.btAdapter.state !== BluetoothAdapterState.Blocked
+                    scanning: btScan.running
+                    scanLabel: "Найти"
+                    onToggleRequested: root.btAdapter.enabled = !root.btAdapter.enabled
+                    onScanRequested: btScan.begin()
                 }
 
                 Text {
-                    text: "Paired Devices"
-                    color: root.labelSecondary
+                    text: "Сопряжённые устройства"
+                    font.weight: Font.DemiBold
+                    color: root.accentAlt
                     font.pixelSize: 12
                     font.family: root.uiFont
                     visible: root.btEnabled
                 }
 
-                Rectangle {
+                Item {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 180
-                    color: root.glassRaised
-                    border.width: 1
-                    border.color: root.islandLine
-                    radius: 12
-                    clip: true
+                    Layout.preferredHeight: Math.max(48, Math.min(4, root.btPairedDevices.length) * 50 - 2)
                     visible: root.btEnabled
-                    ListView {
+                    RadioListView {
                         anchors.fill: parent
-                        anchors.margins: 6
-                        spacing: 4
-                        boundsBehavior: Flickable.StopAtBounds
+                        clip: true
+                        spacing: 2
                         model: root.btPairedDevices
-                        delegate: Rectangle {
-                            width: parent ? parent.width : 0
+                        delegate: RadioRow {
+                            shell: root
+                            connected: modelData.connected
+                            hovered: btPairedMa.containsMouse
                             height: 48
-                            radius: 10
-                            color: {
-                                if (modelData.connected)
-                                    return Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.30)
-                                if (btPairedMa.containsMouse)
-                                    return Qt.rgba(1, 1, 1, 0.08)
-                                return "transparent"
+                            PanelAction {
+                                id: btPairedMa
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                onActivated: {
+                                    if (modelData.connected)
+                                        modelData.disconnect()
+                                    else
+                                        root.connectBt(modelData)
+                                }
                             }
-                            Behavior on color { ColorAnimation { duration: 120 } }
                             RowLayout {
                                 anchors.fill: parent
-                                anchors.leftMargin: 14
+                                anchors.leftMargin: 10
                                 anchors.rightMargin: 10
                                 spacing: 10
                                 Text {
-                                    text: modelData.connected ? "󰂱" : "󰂲"
-                                    color: root.labelSecondary
+                                    text: modelData.connected ? "" : ""
+                                    color: modelData.connected ? root.accent : root.labelSecondary
                                     font.pixelSize: 18
-                                    font.family: root.uiFont
+                                    font.family: "Phosphor"
                                 }
                                 ColumnLayout {
                                     Layout.fillWidth: true
                                     spacing: 1
                                     Text {
+                                        textFormat: Text.PlainText
                                         text: modelData.name
                                         color: root.label
-                                        font.pixelSize: 13
-                                        font.bold: modelData.connected
+                                        font.pixelSize: 14
+                                        font.weight: modelData.connected ? Font.DemiBold : Font.Medium
                                         font.family: root.uiFont
                                         elide: Text.ElideRight
                                         Layout.fillWidth: true
                                     }
                                     Text {
                                         text: {
-                                            if (root.btConnectingMAC === modelData.mac) return "Connecting..."
-                                            if (modelData.connected) return "Connected"
-                                            return "Paired"
+                                            if ((modelData.pairing || modelData.state === BluetoothDeviceState.Connecting)) return "Подключение…"
+                                            if (modelData.connected) return "✓  Подключено"
+                                            return "Сопряжено"
                                         }
-                                        color: root.labelSecondary
-                                        font.pixelSize: 10
+                                        color: modelData.connected ? root.accent : root.labelSecondary
+                                        font.pixelSize: 12
                                         font.family: root.uiFont
                                     }
                                 }
@@ -184,16 +134,16 @@ PanelWindow {
                                         font.pixelSize: 13
                                         font.family: root.uiFont
                                     }
-                                    MouseArea {
+                                    PanelAction {
                                         id: btConnBtnMa
                                         anchors.fill: parent
                                         hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
+                                        onActivated: {
                                             if (modelData.connected)
-                                                root.disconnectBt(modelData.mac)
+                                                modelData.disconnect()
                                             else
-                                                root.connectBt(modelData.mac)
+                                                root.connectBt(modelData)
                                         }
                                     }
                                 }
@@ -209,25 +159,13 @@ PanelWindow {
                                         font.pixelSize: 12
                                         font.family: root.glyphFont
                                     }
-                                    MouseArea {
+                                    PanelAction {
                                         id: btForgetMa
                                         anchors.fill: parent
                                         hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
-                                        onClicked: root.forgetBt(modelData.mac)
+                                        onActivated: modelData.forget()
                                     }
-                                }
-                            }
-                            MouseArea {
-                                id: btPairedMa
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                z: -1
-                                onClicked: {
-                                    if (modelData.connected)
-                                        root.disconnectBt(modelData.mac)
-                                    else
-                                        root.connectBt(modelData.mac)
                                 }
                             }
                         }
@@ -236,121 +174,87 @@ PanelWindow {
                     Text {
                         anchors.centerIn: parent
                         visible: root.btPairedDevices.length === 0
-                        text: "No paired devices"
+                        text: "Сопряжённых устройств нет"
                         color: root.labelSecondary
                         font.pixelSize: 13
                         font.family: root.uiFont
                     }
                 }
 
-                RowLayout {
-                    Layout.fillWidth: true
+                Text {
                     visible: root.btEnabled
-                    Text {
-                        text: "Available Devices"
-                        color: root.labelSecondary
-                        font.pixelSize: 12
-                        font.family: root.uiFont
-                    }
-                    Item { Layout.fillWidth: true }
-                    Rectangle {
-                        width: 60
-                        height: 24
-                        radius: 6
-                        color: btScanBtnMa.containsMouse ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.26) : Qt.rgba(0, 0, 0, 0.3)
-                        Text {
-                            anchors.centerIn: parent
-                            text: root.btScanning ? "Scanning" : "Scan"
-                            color: root.accent
-                            font.pixelSize: 11
-                            font.family: root.uiFont
-                        }
-                        MouseArea {
-                            id: btScanBtnMa
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                if (!root.btScanning) {
-                                    root.btScanning = true
-                                    root.btAvailableDevices = []
-                                    btScanProc.running = true
-                                }
-                            }
-                        }
-                    }
+                    text: "Доступные устройства"
+                    color: root.accentAlt
+                    font.pixelSize: 12
+                    font.weight: Font.DemiBold
+                    font.family: root.uiFont
                 }
 
-                Rectangle {
+                Item {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    color: root.glassRaised
-                    border.width: 1
-                    border.color: root.islandLine
-                    radius: 12
-                    clip: true
                     visible: root.btEnabled
-                    ListView {
+                    RadioListView {
                         anchors.fill: parent
-                        anchors.margins: 6
-                        spacing: 4
-                        boundsBehavior: Flickable.StopAtBounds
+                        clip: true
+                        spacing: 2
                         model: root.btAvailableDevices
-                        delegate: Rectangle {
-                            width: parent ? parent.width : 0
+                        delegate: RadioRow {
+                            shell: root
+                            connected: modelData.connected
+                            hovered: btAvailMa.containsMouse
                             height: 44
-                            radius: 10
-                            color: btAvailMa.containsMouse ? Qt.rgba(1, 1, 1, 0.08) : "transparent"
-                            Behavior on color { ColorAnimation { duration: 120 } }
+                            PanelAction {
+                                id: btAvailMa
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                enabled: !modelData.pairing && !(root.pairingDevice && root.pairingDevice.pairing)
+                                onActivated: { root.pairingDevice = modelData; modelData.pair() }
+                            }
                             RowLayout {
                                 anchors.fill: parent
                                 anchors.leftMargin: 10
                                 anchors.rightMargin: 10
                                 spacing: 10
                                 Text {
-                                    text: "󰂲"
+                                    text: ""
                                     color: root.labelSecondary
                                     font.pixelSize: 16
-                                    font.family: root.glyphFont
+                                    font.family: "Phosphor"
                                 }
                                 Text {
+                                    textFormat: Text.PlainText
                                     text: modelData.name
                                     color: root.label
-                                    font.pixelSize: 12
-                                    font.family: root.glyphFont
+                                    font.pixelSize: 14
+                                    font.family: root.uiFont
                                     elide: Text.ElideRight
                                     Layout.fillWidth: true
                                 }
                                 Text {
-                                    visible: root.btConnectingMAC === modelData.mac
-                                    text: "..."
+                                    visible: modelData.connected || modelData.pairing || modelData.state === BluetoothDeviceState.Connecting
+                                    text: modelData.connected ? "✓" : "…"
                                     color: root.labelSecondary
                                     font.pixelSize: 13
                                     font.family: root.uiFont
                                 }
-                            }
-                            MouseArea {
-                                id: btAvailMa
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: root.pairBt(modelData.mac)
                             }
                         }
                         ScrollBar.vertical: ScrollBar { active: true; width: 4 }
                     }
                     Text {
                         anchors.centerIn: parent
-                        visible: root.btAvailableDevices.length === 0 && !root.btScanning
-                        text: "Press Scan to find devices"
+                        visible: root.btAvailableDevices.length === 0 && !btScan.running
+                        text: "Нажмите «Найти» для поиска устройств"
                         color: root.labelSecondary
                         font.pixelSize: 12
                         font.family: root.uiFont
                     }
                     Text {
                         anchors.centerIn: parent
-                        visible: root.btScanning
-                        text: "Scanning..."
+                        visible: btScan.running && root.btAvailableDevices.length === 0
+                        text: "Поиск…"
                         color: root.labelSecondary
                         font.pixelSize: 12
                         font.family: root.uiFont
@@ -364,7 +268,7 @@ PanelWindow {
                     color: "transparent"
                     Text {
                         anchors.centerIn: parent
-                        text: "Bluetooth is off"
+                        text: !root.btAdapter ? "Нет адаптера Bluetooth" : root.btAdapter.state === BluetoothAdapterState.Blocked ? "Bluetooth заблокирован" : "Bluetooth выключен"
                         color: root.labelSecondary
                         font.pixelSize: 13
                         font.family: root.uiFont
@@ -379,6 +283,9 @@ PanelWindow {
         function onBtVisibleChanged() {
             if (root.btVisible) {
                 focusTimer.start()
+            } else {
+                focusTimer.stop()
+                releaseTimer.stop()
             }
         }
     }
@@ -387,18 +294,11 @@ PanelWindow {
         id: focusTimer
         interval: 50
         repeat: false
-        onTriggered: {
-            btPanel.WlrLayershell.keyboardFocus = WlrKeyboardFocus.Exclusive
-            releaseTimer.start()
-        }
+        onTriggered: releaseTimer.start()
     }
 
     Timer {
         id: releaseTimer
         interval: 100
-        repeat: false
-        onTriggered: {
-            btPanel.WlrLayershell.keyboardFocus = WlrKeyboardFocus.OnDemand
-        }
     }
 }

@@ -4,9 +4,10 @@ Arch Linux desktop built on Hyprland, with one visual language across every surf
 translucent "glass" panels blurred by the compositor, and a single accent colour taken
 from the current wallpaper.
 
-The bar, the launcher, the notification centre, the Wi-Fi/Bluetooth/power panels and
-the lock screen all read the same generated design tokens, so changing the wallpaper
-re-themes the whole desktop at once.
+The bar, the launcher, the notification centre, Mission Control overview, the
+Wi-Fi/Bluetooth/power/calendar/level panels, the lock screen, and native GTK3/GTK4/Qt5/Qt6
+apps all read the same generated design tokens, so changing the wallpaper re-themes
+the whole desktop at once.
 
 ## Screenshots
 
@@ -19,13 +20,14 @@ re-themes the whole desktop at once.
 
 | Role | Tool | Config |
 |---|---|---|
-| Compositor | Hyprland 0.56+ (Lua config) | `.config/hypr/` |
+| Compositor | Hyprland 0.57+ (Lua config) | `.config/hypr/` |
 | Lock / idle | hyprlock, hypridle | `.config/hypr/hyprlock.conf`, `hypridle.conf` |
 | Bar | Waybar | `.config/waybar/` |
 | Launcher and menus | rofi | `.config/rofi/` |
-| Wi-Fi, Bluetooth, power panels | Quickshell | `.config/quickshell/` |
+| Overview, calendar, volume/brightness, Wi-Fi, Bluetooth, power | Quickshell | `.config/quickshell/` |
 | Notifications | swaync | `.config/swaync/` |
-| Wallpaper | awww | `.local/bin/wallpaper-apply.sh` |
+| Native toolkits | GTK3, GTK4/libadwaita, Qt5/Qt6 (`qt5ct`/`qt6ct`) | `.config/gtk-{3,4}.0/`, `.config/qt{5,6}ct/` |
+| Wallpaper | awww + `unlock-reveal.sh` | `.local/bin/wallpaper-apply.sh` |
 | Colour scheme | pywal + `gen-glass-theme.py` | `.config/wal/templates/`, `.local/bin/` |
 | Touchpad gestures | libinput-gestures | `.config/libinput-gestures.conf` |
 | Terminal | kitty | `.config/kitty/` |
@@ -36,18 +38,23 @@ re-themes the whole desktop at once.
 ```
 .
 ├── .config/
-│   ├── hypr/            Hyprland modules, hyprlock, hypridle
-│   ├── waybar/          bar layout, style, custom module scripts
+│   ├── hypr/            Hyprland Lua modules, hyprlock, hypridle
+│   ├── waybar/          bar layout, style, caffeine and refresh-rate scripts
 │   ├── rofi/            Spotlight-style launcher, wallpaper grid, compact menu
-│   ├── quickshell/      QML panels for Wi-Fi, Bluetooth and power
+│   ├── quickshell/      Mission Control overview, calendar, level, Wi-Fi, Bluetooth, power panels
 │   ├── swaync/          notification centre layout and style
-│   ├── wal/templates/   pywal templates for Hyprland, GTK and rofi
-│   ├── scripts/         screenshots, night light, caffeine, battery, dictionary
+│   ├── gtk-3.0/         GTK3 defaults (stylesheet exported from wal/templates/gtk3.css)
+│   ├── gtk-4.0/         GTK4 / libadwaita glass layout and defaults
+│   ├── qt5ct/  qt6ct/   Qt5/Qt6 appearance configs (palettes and QSS generated)
+│   ├── wal/templates/   pywal templates for Hyprland, GTK3 and rofi
+│   ├── scripts/         screenshots, night light, caffeine, idle dimming, battery, Wi-Fi autoswitch, dictionary
+│   ├── systemd/user/    hyprland-session.target
 │   ├── kitty/  fish/  fastfetch/
 │   ├── starship.toml
 │   └── libinput-gestures.conf
 ├── .local/
-│   └── bin/             wallpaper pipeline, theme generator, refresh-rate toggle
+│   ├── bin/             wallpaper pipeline, theme generator, unlock reveal, refresh-rate toggle
+│   └── share/fonts/     Phosphor Regular icon font (MIT)
 ├── screenshots/
 ├── install.sh
 └── packages.txt
@@ -55,8 +62,8 @@ re-themes the whole desktop at once.
 
 ## Installation
 
-The configs target Arch Linux. Hyprland must be **0.56 or newer**: the config is
-written in Lua and older releases only read `hyprland.conf`.
+The configs target Arch Linux. Hyprland must be **0.56 or newer** (tested on 0.57+): the
+config is written in Lua and older releases only read `hyprland.conf`.
 
 ```bash
 git clone https://github.com/designer-savage/my-dotfiles.git
@@ -65,8 +72,9 @@ grep -v '^#' packages.txt | paru -S --needed -
 ./install.sh
 ```
 
-`install.sh` symlinks everything into `~/.config` and `~/.local/bin`. Anything already in place is moved aside with a
-`.backup.<timestamp>` suffix, nothing is deleted.
+`install.sh` symlinks everything into `~/.config`, `~/.local/bin` and `~/.local/share/fonts`,
+and renders `qt5ct.conf` / `qt6ct.conf` with your actual `$HOME` path. Anything already in
+place is moved aside with a `.backup.<timestamp>` suffix; nothing is deleted.
 
 After that:
 
@@ -74,8 +82,8 @@ After that:
 2. Add yourself to the `input` group and enable the gesture daemon:
    `sudo gpasswd -a $USER input`, then `systemctl --user enable --now libinput-gestures`.
 3. Log into Hyprland and pick a wallpaper with `Super+W`. Until the first wallpaper
-   is applied the generated colour files do not exist yet, so the bar and the
-   launcher start unstyled.
+   is applied the generated colour files do not exist yet, so the bar, panels and
+   GTK/Qt surfaces start unstyled.
 4. Optionally put a square avatar at `~/.face` for the lock screen.
 
 The lock screen clock uses `OPPO Big Clock Wide`, a proprietary ColorOS font that is
@@ -87,60 +95,72 @@ not redistributed here. Without it hyprlock falls back to the default font; chan
 A few values are specific to the laptop this was built on:
 
 - **Monitor:** `hypr/monitor.lua` sets `eDP-1` to 2560x1600 at 120 Hz.
-  `hypr-monitor-hz.sh` assumes the same output.
+  `hypr-monitor-hz.sh` and `waybar/scripts/hz.sh` assume the same output.
 - **Keyboard device:** layout switching calls
   `hyprctl switchxkblayout at-translated-set-2-keyboard`. Find yours with
   `hyprctl devices` and replace it in `hypr/binds.lua` and `waybar/config.jsonc`.
-- **Applications:** `Super+B` and `Super+G` launch Chrome and Claude Desktop.
+- **Applications:** `Super+B`, `Super+O` and `Super+T` launch Chrome, Obsidian and Telegram.
+- **Wi-Fi autoswitch:** `scripts/wifi-autoswitch.py` monitors connection quality (latency,
+  loss, jitter, small-transfer speed) and only switches on sustained degradation with an
+  automatic 150 s rollback guard. Set `WIFI_AUTOSWITCH_HOTSPOT` if you want it to prefer
+  a phone hotspot when available.
 
 ## How theming works
 
 Applying a wallpaper (`Super+W`, `Super+Shift+W`, or `wallpaper-apply.sh <image>`) runs
 one pipeline:
 
-1. `awww` crossfades to the new image.
-2. `wal` regenerates the palette in `~/.cache/wal/` and renders the templates.
-3. `wal-postprocess.sh` runs `gen-glass-theme.py`, reloads swaync's CSS and Waybar,
-   and copies the GTK colours.
-4. `gen-glass-theme.py` writes the shared design tokens:
-   `rofi/glass.rasi`, `waybar/glass.css`, `swaync/glass.css`,
-   `~/.cache/wal/glass.json` (Quickshell) and `~/.cache/wal/glass-hyprlock.conf`.
+1. `awww` crossfades to the new image (0.6 s at 120 fps), serialised by two `flock`
+   locks so rapid wallpaper presses stay in order.
+2. `wal -i ... -n -q -e` regenerates the palette in `~/.cache/wal/` and renders templates.
+3. `wal-postprocess.sh` runs `gen-glass-theme.py`, reloads swaync's CSS, copies the
+   GTK3 stylesheet, and refreshes `~/.cache/wal/unlock-blur.jpg` in the background.
+   Waybar repaints in place via `reload_style_on_change: true`.
+4. `gen-glass-theme.py` writes the shared design tokens for every surface:
+   - `rofi/glass.rasi`, `waybar/glass.css`, `swaync/glass.css`
+   - `gtk-3.0/glass.css`, `gtk-4.0/glass.css`
+   - `qt5ct/glass.{conf,qss}`, `qt6ct/glass.{conf,qss}` (atomic writes trigger qtct live reload)
+   - `~/.cache/wal/glass.json` (Quickshell) and `~/.cache/wal/glass-hyprlock.conf` (hyprlock)
 
-The accent is sampled from the **image**, not from pywal's palette. Each quantised
-colour is scored by area, chroma and a lightness weight that rules out near-black
-and near-white, so the accent is a colour you can actually see in the picture
-rather than a saturated shade from a dark corner of the sky. Hue is never changed;
-saturation and lightness are only nudged as far as needed to stay legible on glass.
+The accent is sampled from the **image**, not from pywal's palette, and cached per file
+in `~/.cache/wal/glass-accent-cache.json`. Each quantised colour is scored by
+`sqrt(area) * chroma * lightness_weight` so near-black and near-white never win, hue is
+never fabricated, and saturation/lightness are only nudged as far as needed to stay
+legible on dark glass.
 
-The panels themselves stay neutral. rofi, Waybar and swaync only paint a translucent
-fill; the blur comes from Hyprland layer rules in `hypr/layerrules.lua`.
-`ignore_alpha` on those rules keeps the rounded corners from being blurred into a
-rectangle.
+The panels themselves stay neutral. rofi, Waybar, swaync and Quickshell paint a
+translucent fill; Hyprland supplies the blur via layer rules in `hypr/layerrules.lua`.
 
 ## Hyprland notes
 
 The config is split into modules that `hyprland.lua` loads with `require()`:
-`monitor`, `autostart`, `decoration`, `animations`, `input`, `binds`, `windowrules`,
-`layerrules` and `bar`.
+`monitor`, `autostart`, `decoration`, `animations`, `input`, `binds`, `windowrules`
+and `layerrules`.
 
-- **IPC syntax.** With a Lua config, the legacy forms such as
+- **IPC syntax.** With a Lua config, legacy forms such as
   `hyprctl dispatch workspace 2` or `hyprctl keyword …` are rejected. Use
   `hyprctl dispatch 'hl.dsp.focus({ workspace = 2 })'` and `hyprctl eval '…'`.
-- **Workspace buttons.** Waybar's native `hyprland/workspaces` module still
-  dispatches the old way, so clicks do nothing
-  ([Waybar #5008](https://github.com/Alexays/Waybar/issues/5008)). The bar uses
-  `custom/ws1`–`ws10` backed by `waybar/scripts/ws.sh` instead, and `hypr/bar.lua`
-  signals Waybar on workspace events. Empty workspaces are hidden.
-- **Refresh rate.** 120 Hz is the baseline on battery and on AC alike. `Super+H`
-  drops to 60 Hz and back; the choice survives `hyprctl reload`.
-- **Touchpad scrolling.** Toolkits interpret the compositor's scroll delta
-  differently (Chromium and GTK amplify it about 12x, Gecko 4x, Qt and kitty use it
-  as raw pixels). Per-class rules in `hypr/windowrules.lua` scale them so every app
-  scrolls the same distance per finger movement.
-- **Workspace swipes.** Three-finger swipes are handled by libinput-gestures, one
-  fixed step per completed swipe, not by Hyprland's interactive gesture.
-- **Idle.** Dim after 5 minutes, screen off after 10, lock after 29.
-  `Super+I` (or the cup icon in the bar) suspends all of it.
+- **Native Waybar modules.** Waybar uses `hyprland/workspaces` and `hyprland/language`
+  directly, with Phosphor icons across status modules. Clicking clock, volume, backlight,
+  network, Bluetooth or power opens the matching Quickshell glass popup.
+- **Mission Control overview.** `Super+Tab` or a three-finger swipe up opens
+  `quickshell/components/Overview.qml` showing all workspaces and windows, with
+  keyboard navigation, drag-and-drop between workspaces and `Super+Q` to close the
+  selected window. Window cycling lives on `Alt+Tab`.
+- **Animations & popups.** Windows, layers and Wayland popups share paired `popin 90%`
+  (250 ms) animations with inverse `easeOutCubic`/`easeInCubic` curves. XWayland menus
+  from Chromium/Electron have dedicated rules in `windowrules.lua` to avoid double shadows
+  and blur halos.
+- **Session reveal.** At login, `unlock-reveal.sh` fades black → blurred wallpaper →
+  sharp wallpaper and then starts Waybar, Quickshell and swaync so bars never flash over
+  a blank screen. An independent watchdog in `autostart.lua` guarantees recovery.
+- **Refresh rate.** 120 Hz is the baseline on battery and AC alike. `Super+H` (or the
+  Hz module in Waybar) toggles 60 Hz manually; the override survives `hyprctl reload`.
+- **Touchpad scrolling.** Global `scroll_factor = 0.1` in `input.lua` with per-class
+  override for `kitty` in `windowrules.lua` normalises scroll distance across toolkits.
+- **Idle.** Half-brightness dim (`scripts/idle-brightness.sh`) after 5 minutes, screen
+  off after 10, lock after 29. `Super+I` (or the caffeine icon in Waybar) inhibits idle
+  via a transient user systemd unit tied to `hyprland-session.target`.
 
 ## Key bindings
 
@@ -155,6 +175,8 @@ The config is split into modules that `hyprland.lua` loads with `require()`:
 | `Super+R` | Launcher |
 | `Super+E` | File manager |
 | `Super+B` | Browser |
+| `Super+O` | Obsidian |
+| `Super+T` | Telegram |
 | `Super+L` | Lock screen |
 | `Menu` | Look up the selected word in a dictionary |
 
@@ -162,7 +184,7 @@ The config is split into modules that `hyprland.lua` loads with `require()`:
 
 | Keys | Action |
 |---|---|
-| `Super+Q` | Close window |
+| `Super+Q` | Close active window (or selected window in Mission Control) |
 | `Super+F` | Fullscreen |
 | `Super+C` | Toggle floating |
 | `Super+Shift+C` | Pin a window on every workspace, picture-in-picture style |
@@ -170,7 +192,8 @@ The config is split into modules that `hyprland.lua` loads with `require()`:
 | `Super+Arrows` | Move focus |
 | `Super+Shift+Arrows` | Move window |
 | `Super+Ctrl+Arrows` | Resize window |
-| `Super+Tab` | Cycle windows |
+| `Super+Tab` | Mission Control overview |
+| `Alt+Tab` / `Alt+Shift+Tab` | Cycle windows |
 | `Super+drag` / `Alt+drag` | Move / resize with the mouse |
 
 **Workspaces**
@@ -181,7 +204,8 @@ The config is split into modules that `hyprland.lua` loads with `require()`:
 | `Super+Shift+1`…`0` | Move window to workspace 1–10 |
 | `Super+S` / `Super+Shift+S` | Toggle / send to the scratch workspace |
 | `Super+Scroll` | Next / previous workspace |
-| Three-finger swipe | Next / previous workspace |
+| Three-finger swipe left / right | Next / previous workspace |
+| Three-finger swipe up / down | Open / close Mission Control overview |
 
 **System**
 
@@ -190,7 +214,7 @@ The config is split into modules that `hyprland.lua` loads with `require()`:
 | `Super+W` | Wallpaper picker |
 | `Super+Shift+W` | Random wallpaper |
 | `Super+N` | Night light |
-| `Super+I` | Keep the screen awake |
+| `Super+I` | Keep the screen awake (caffeine) |
 | `Super+H` | Toggle 120 / 60 Hz |
 | `Super+Space` | Switch keyboard layout |
 | `Super+Shift+N` | Clear notifications |

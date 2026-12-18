@@ -83,7 +83,10 @@ element {
     orientation:      vertical;
     children:         [ element-icon, element-text ];
     padding:          10px 10px 12px 10px;
-    spacing:          10px;
+    /* Negative on purpose: the icon box is a 335px square with the 209px
+       image pinned to its top, so -116px (10px gap - 126px of empty box)
+       pulls the label up under the image. See element-icon. */
+    spacing:          -116px;
     border:           1px;
     border-color:     transparent;
     border-radius:    18px;
@@ -91,14 +94,21 @@ element {
     cursor:           pointer;
 }
 
-/* squared:false lets the tile keep the image's own 16:10 ratio instead of
-   being padded out into a square with dead space above and below. */
+/* rofi decodes the image at the icon box's *height* (padding included) and
+   then scales its long side to `size`. The old squared:false + -63px padding
+   made that height 209 (83 once loaded), so a 335px-wide tile was drawn from
+   a 209px or smaller decode, which was the blur. A plain 335px square box
+   makes rofi decode at 335, 1:1 with what it draws; vertical-align: 0 pins
+   the image to the top and element's negative spacing reclaims the empty
+   bottom. The picker renders thumbnails at exactly 335x209, so rofi does
+   no resampling at all.
+   No border-radius here: it would round the square box, not the image, so
+   the 11px corners are baked into the thumbnails' alpha by the script. */
 element-icon {
-    squared:       false;
-    size:          335px;
-    padding:       -63px 0px;
-    border-radius: 11px;
-    cursor:        inherit;
+    squared:        true;
+    size:           335px;
+    vertical-align: 0.0;
+    cursor:         inherit;
 }
 
 element-text {

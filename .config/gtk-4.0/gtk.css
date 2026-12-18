@@ -1,0 +1,370 @@
+/* GTK4 glass theme — colours come from gen-glass-theme.py. */
+@import "glass.css";
+
+* {
+    background-color: transparent;
+    color: @gtk-label;
+    border-color: alpha(@gtk-secondary, 0.3);
+    outline-color: alpha(@gtk-accent, 0.3);
+}
+
+window, .background {
+    background-color: @gtk-glass;
+    color: @gtk-label;
+}
+
+headerbar, .titlebar {
+    background-color: @gtk-glass;
+    color: @gtk-label;
+    border: none;
+    box-shadow: none;
+}
+
+headerbar:backdrop, .titlebar:backdrop {
+    background-color: @gtk-glass;
+    color: @gtk-secondary;
+}
+
+/* Menus */
+menu, .menu, .context-menu {
+    background-color: @gtk-glass;
+    color: @gtk-label;
+    border: 1px solid alpha(@gtk-secondary, 0.3);
+    border-radius: 12px;
+    padding: 4px;
+}
+
+menuitem {
+    border-radius: 8px;
+    padding: 4px 8px;
+}
+
+menuitem:hover {
+    background-color: @gtk-accent;
+    color: @gtk-base;
+}
+
+popover, popover.background {
+    background-color: @gtk-glass;
+    color: @gtk-label;
+    border: 1px solid alpha(@gtk-secondary, 0.3);
+    border-radius: 8px;
+}
+
+/* Sidebars */
+.sidebar, placessidebar, .navigation-sidebar, paned > box {
+    background-color: transparent;
+    color: @gtk-label;
+    border: none;
+}
+
+.sidebar row, placessidebar row {
+    border-radius: 8px;
+    color: @gtk-label;
+}
+
+.sidebar row:selected, placessidebar row:selected {
+    background-color: alpha(@gtk-accent, 0.25);
+    color: @gtk-label;
+}
+
+.sidebar row:hover, placessidebar row:hover {
+    background-color: alpha(@gtk-accent, 0.1);
+}
+
+/* File/icon view */
+.view, treeview, iconview, .content-view {
+    background-color: transparent;
+    color: @gtk-label;
+    border: none;
+}
+
+.view:selected, treeview row:selected, iconview:selected {
+    background-color: alpha(@gtk-accent, 0.3);
+    color: @gtk-label;
+}
+
+.view:hover, iconview:hover {
+    background-color: alpha(@gtk-accent, 0.1);
+}
+
+/* Rubberband selection */
+rubberband, .rubberband {
+    background-color: alpha(@gtk-accent, 0.2);
+    border: 1px solid @gtk-accent;
+}
+
+/* Paned separator */
+paned > separator {
+    background-color: transparent;
+    min-width: 1px;
+    min-height: 1px;
+}
+
+/* Buttons */
+button {
+    background-color: alpha(@gtk-secondary, 0.15);
+    color: @gtk-label;
+    border: 1px solid alpha(@gtk-secondary, 0.2);
+    border-radius: 8px;
+    padding: 4px 8px;
+}
+
+button:hover {
+    background-color: alpha(@gtk-accent, 0.25);
+    color: @gtk-label;
+}
+
+button:active, button:checked {
+    background-color: alpha(@gtk-accent, 0.35);
+    color: @gtk-label;
+}
+
+button.flat {
+    background-color: transparent;
+    border: none;
+}
+
+button.flat:hover {
+    background-color: alpha(@gtk-accent, 0.15);
+}
+
+/* Entry / text input */
+entry {
+    background-color: alpha(@gtk-base, 0.5);
+    color: @gtk-label;
+    border: 1px solid alpha(@gtk-secondary, 0.3);
+    border-radius: 8px;
+    caret-color: @gtk-label;
+    padding: 4px 8px;
+}
+
+entry:focus {
+    border-color: @gtk-accent;
+}
+
+/* Scrollbar */
+scrollbar {
+    background-color: transparent;
+}
+
+scrollbar slider {
+    background-color: alpha(@gtk-secondary, 0.4);
+    border-radius: 9999px;
+    min-width: 6px;
+    min-height: 6px;
+}
+
+scrollbar slider:hover {
+    background-color: alpha(@gtk-accent, 0.6);
+}
+
+/* Toolbar / pathbar */
+toolbar, .toolbar, .path-bar {
+    background-color: transparent;
+    color: @gtk-label;
+    border: none;
+}
+
+/* Statusbar */
+statusbar {
+    background-color: transparent;
+    color: @gtk-secondary;
+    border: none;
+}
+
+/* Tooltip */
+tooltip, tooltip.background {
+    background-color: @gtk-glass;
+    color: @gtk-label;
+    border: 1px solid alpha(@gtk-secondary, 0.3);
+    border-radius: 8px;
+}
+
+/* Selection */
+*:selected {
+    background-color: alpha(@gtk-accent, 0.3);
+    color: @gtk-label;
+}
+
+/* Links */
+*:link, button.link {
+    color: @gtk-accent-alt;
+}
+
+/* Separator */
+separator {
+    background-color: alpha(@gtk-secondary, 0.15);
+    min-height: 1px;
+    min-width: 1px;
+}
+
+/* Tabs */
+notebook header {
+    background-color: transparent;
+    border: none;
+}
+
+notebook header tab {
+    background-color: transparent;
+    color: @gtk-secondary;
+    border: none;
+    padding: 4px 12px;
+}
+
+notebook header tab:checked {
+    color: @gtk-label;
+    border-bottom: 2px solid @gtk-accent;
+}
+
+/* Switch */
+switch {
+    background-color: alpha(@gtk-secondary, 0.3);
+    border-radius: 9999px;
+    border: none;
+}
+
+switch:checked {
+    background-color: @gtk-accent;
+}
+
+/* Check and radio */
+checkbutton check, radiobutton radio {
+    background-color: alpha(@gtk-base, 0.5);
+    border: 1px solid alpha(@gtk-secondary, 0.4);
+    border-radius: 4px;
+}
+
+checkbutton check:checked, radiobutton radio:checked {
+    background-color: @gtk-accent;
+    color: @gtk-base;
+}
+
+/* Progress bar */
+progressbar trough {
+    background-color: alpha(@gtk-base, 0.3);
+    border-radius: 9999px;
+}
+
+progressbar progress {
+    background-color: @gtk-accent;
+    border-radius: 9999px;
+}
+
+/* Frame borders */
+frame > border {
+    border: none;
+}
+
+/* Thunar specific */
+.standard-view {
+    background-color: transparent;
+    border: none;
+}
+
+/* Menubar */
+menubar {
+    background-color: transparent;
+    color: @gtk-label;
+    border: none;
+    box-shadow: none;
+    padding: 2px 4px;
+}
+
+menubar > menuitem {
+    color: alpha(@gtk-label, 0.7);
+    padding: 2px 6px;
+}
+
+menubar > menuitem:hover {
+    background-color: alpha(@gtk-accent, 0.2);
+    color: @gtk-label;
+    border-radius: 4px;
+}
+
+/* Thunar and the GTK file chooser (portal dialogs in Chrome, Electron, etc.).
+ * The panel is 2560x1600 at scale 1.0 (~189 dpi), so the stock 11pt text is
+ * tiny here. Only these get bigger, plus the header bar of GTK dialogs
+ * (the chooser's Cancel / Select row); other GTK apps are left alone. */
+.thunar, filechooser,
+dialog > headerbar, .dialog > headerbar {
+    font-size: 14pt;
+}
+
+/* GTK's CSD shadow reserves transparent space outside the actual dialog.
+ * Hyprland owns the outer shadow, border and rounding, so keep only one frame. */
+.csd decoration,
+.csd decoration:backdrop,
+.ssd decoration,
+.solid-csd decoration {
+    margin: 0;
+    padding: 0;
+    border: none;
+    border-radius: 16px;
+    background-color: transparent;
+    box-shadow: none;
+}
+
+window.background, dialog.background {
+    border-radius: 16px;
+}
+
+button, entry, headerbar, toolbar, menubar {
+    background-image: none;
+    box-shadow: none;
+}
+
+treeview header button {
+    background-color: transparent;
+    border: none;
+    border-bottom: 1px solid @gtk-divider;
+    border-radius: 0;
+    color: @gtk-secondary;
+}
+
+button.suggested-action {
+    background-color: alpha(@gtk-accent, 0.22);
+    border-color: alpha(@gtk-accent, 0.55);
+    color: @gtk-label;
+}
+
+*:disabled {
+    color: @gtk-disabled;
+}
+
+/* GTK4 puts its CSD shadow on the window rather than a decoration node. */
+window.csd, window.solid-csd {
+    box-shadow: none;
+    margin: 0;
+    padding: 0;
+}
+
+popover.background {
+    background-color: transparent;
+    box-shadow: none;
+}
+
+popover > contents {
+    background-color: @gtk-glass;
+    border: 1px solid alpha(@gtk-secondary, 0.25);
+    border-radius: 12px;
+    box-shadow: none;
+    padding: 4px;
+}
+
+columnview, columnview > listview, listview, gridview,
+.view, navigation-view, toolbarview {
+    background-color: transparent;
+}
+
+/* Layer-shell applications paint their own shared glass surfaces. */
+blankwindow, notificationwindow {
+    background-color: transparent;
+    box-shadow: none;
+}
+
+/* Native GTK4 dialogs can advertise an opaque surface even with CSS alpha.
+ * Keep their backing solid so text behind the dialog cannot show through. */
+window.background, dialog.background, messagedialog.background {
+    background-color: @gtk-base;
+}

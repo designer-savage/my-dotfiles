@@ -46,7 +46,7 @@ window#waybar {
    The 3px padding keeps member widgets off the rounded corners, so a hover
    highlight never pokes out of the island. */
 #workspaces,
-#time,
+#clock,
 #status,
 #custom-power {
     background: @island;
@@ -68,12 +68,10 @@ window#waybar {
    Without that split a lit module paints over its own rule and butts straight
    into its neighbour's, which is what broke the rhythm on either side of the
    caffeine and refresh-rate capsules. */
-#clock,
-#custom-date,
 #battery,
 #pulseaudio,
 #backlight,
-#custom-keyboard,
+#language,
 #custom-caffeine,
 #custom-hz,
 #network,
@@ -90,23 +88,20 @@ window#waybar {
     border-radius: 8px;
     margin: 0;
     padding: 0 7px;
-    color: @label-secondary;
+    color: mix(@label-secondary, @label, 0.20);
     transition: box-shadow 180ms ease,
                 color 180ms ease;
 }
 
 /* Last member of each island — nothing to divide from. */
-#custom-date,
 #bluetooth {
     background-image: none;
 }
 
-#clock:hover,
-#custom-date:hover,
 #battery:hover,
 #pulseaudio:hover,
 #backlight:hover,
-#custom-keyboard:hover,
+#language:hover,
 #custom-caffeine:hover,
 #custom-hz:hover,
 #network:hover,
@@ -117,16 +112,17 @@ window#waybar {
 
 /* ─── Time ───────────────────────────────────────────────────────────────── */
 #clock {
+    padding: 3px 13px;
     color: @label;
-    font-weight: 600;
+    transition: background-color 180ms ease;
 }
 
-#custom-date {
-    color: @label-secondary;
+#clock:hover {
+    background-color: @hover;
 }
 
 /* ─── Workspaces ─────────────────────────────────────────────────────────── */
-#workspaces label {
+#workspaces button {
     background: transparent;
     color: @label-tertiary;
     border-radius: 8px;
@@ -138,41 +134,23 @@ window#waybar {
                 color 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-#workspaces widget:hover label {
+#workspaces button:hover {
     background: @hover;
     color: @label;
 }
 
 /* The active workspace reuses the launcher's selected-row treatment. */
-#workspaces label.active {
+#workspaces button.active {
     background: alpha(@accent, 0.45);
     color: @label;
 }
 
-#workspaces label.urgent {
+#workspaces button.urgent {
     background: alpha(@sys-red, 0.30);
     color: @sys-red;
 }
 
 /* ─── Module colours ─────────────────────────────────────────────────────── */
-/* ONE themed hue across the whole status island. Splitting modules between
-   two hues by "domain" produced a rainbow that had nothing to do with the
-   wallpaper — and the second hue was invented by rotating the first, so it
-   was never in the picture at all. One real colour from the image reads as
-   deliberate; several do not.
-   State is expressed by brightness inside the label ramp instead of by more
-   hues, so the bar never needs a green and a yellow the wallpaper lacks. */
-#pulseaudio,
-#network,
-#bluetooth,
-#custom-keyboard,
-#battery,
-#backlight,
-#custom-hz,
-#custom-caffeine {
-    color: @accent;
-}
-
 /* Charging is good news: it brightens to full white rather than switching to
    a colour borrowed from another palette. */
 #battery.charging,
@@ -196,11 +174,17 @@ window#waybar {
 }
 
 #pulseaudio.muted,
-#network.disconnected {
-    color: @label-tertiary;
+#network.disconnected,
+#network.disabled,
+#network.linked {
+    color: @label-secondary;
 }
 
-#custom-keyboard {
+#network {
+    min-width: 66px;
+}
+
+#language {
     min-width: 30px;
     font-weight: 600;
 }
@@ -213,12 +197,9 @@ window#waybar {
     box-shadow: inset 0 0 0 20px alpha(@accent, 0.32);
 }
 
-/* The cup's ink runs 4px past its own advance — the glyph is wider than the
-   cell Pango measures it into — so with an equal gutter it sat hard against
-   the right edge of its capsule. The extra 4px on that side is what puts it
-   back in the middle. */
-#custom-caffeine {
-    padding-right: 11px;
+/* Caffeine stays visible so toggling it never reflows the status island. */
+#custom-caffeine.off {
+    color: @label-tertiary;
 }
 
 #bluetooth {

@@ -40,7 +40,8 @@ hl.config({
             vibrancy_darkness = 0.6,
             new_optimizations = true,
             xray = false,
-            popups = true,
+            -- Native menus include transparent padding and their own shadows.
+            popups = false,
             special = true,
         },
     },
